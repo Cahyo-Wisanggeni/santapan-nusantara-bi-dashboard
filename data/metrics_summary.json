@@ -1,0 +1,681 @@
+{
+  "dataset": {
+    "raw_rows": 2242,
+    "raw_cols": 29,
+    "clean_unique_rows": 2240,
+    "analytical_rows": 2228,
+    "excluded_rows": 12,
+    "original_income_rows": 2202,
+    "imputed_income_rows": 26,
+    "iqr_income_outliers_retained": 7,
+    "date_min": "2012-07-30",
+    "date_max": "2014-06-29",
+    "age_min": 18,
+    "age_max": 74,
+    "age_median": 44.0
+  },
+  "kpis": {
+    "total_spending": 1348428,
+    "spending_mean": 605.22,
+    "spending_median": 396.0,
+    "income_asli_mean": 51973.28,
+    "income_asli_median": 51369.0,
+    "income_clean_mean": 51971.13,
+    "income_clean_median": 51445.5,
+    "total_purchases": 27925,
+    "response_count": 331,
+    "response_rate_pct": 14.86,
+    "any_cmp_count": 604,
+    "any_cmp_rate_pct": 27.11,
+    "breakeven_rate_pct": 27.27,
+    "mass_cost_unit": 6684,
+    "mass_rev_unit": 3641,
+    "mass_net_unit": -3043,
+    "vip_cost_unit": 1566,
+    "vip_rev_unit": 1826,
+    "vip_net_unit": 260,
+    "complain_count": 20,
+    "complain_pct": 0.9
+  },
+  "imputation_comparison": {
+    "asli": {
+      "n": 2214,
+      "mean": 51965.31391147245,
+      "median": 51371.0,
+      "sd": 21514.93907565637
+    },
+    "mean_global": {
+      "n": 2240,
+      "mean": 51965.31391147245,
+      "median": 51741.5,
+      "sd": 21389.655050606485
+    },
+    "median_global": {
+      "n": 2240,
+      "mean": 51958.415625,
+      "median": 51371.0,
+      "sd": 21389.749815156876
+    },
+    "median_per_education": {
+      "n": 2240,
+      "mean": 51963.26741071429,
+      "median": 51498.5,
+      "sd": 21391.093792979267
+    }
+  },
+  "edu_medians": {
+    "2n Cycle": 46805.0,
+    "Basic": 20744.0,
+    "Graduation": 51948.0,
+    "Master": 50943.0,
+    "PhD": 55212.0
+  },
+  "descriptive_stats": [
+    {
+      "variabel": "Income (Asli, tanpa imputasi)",
+      "n": 2202,
+      "missing": 26,
+      "mean": 51973.28,
+      "median": 51369.0,
+      "sd": 21511.15,
+      "min": 1730.0,
+      "q1": 35326.5,
+      "q3": 68480.75,
+      "iqr": 33154.25,
+      "max": 162397.0,
+      "skew": 0.35
+    },
+    {
+      "variabel": "Age (2014)",
+      "n": 2228,
+      "missing": 0,
+      "mean": 45.12,
+      "median": 44.0,
+      "sd": 11.72,
+      "min": 18.0,
+      "q1": 37.0,
+      "q3": 55.0,
+      "iqr": 18.0,
+      "max": 74.0,
+      "skew": 0.09
+    },
+    {
+      "variabel": "Tenure_Days",
+      "n": 2228,
+      "missing": 0,
+      "mean": 353.46,
+      "median": 355.5,
+      "sd": 202.01,
+      "min": 0.0,
+      "q1": 180.75,
+      "q3": 528.25,
+      "iqr": 347.5,
+      "max": 699.0,
+      "skew": -0.02
+    },
+    {
+      "variabel": "Recency",
+      "n": 2228,
+      "missing": 0,
+      "mean": 49.13,
+      "median": 49.0,
+      "sd": 28.95,
+      "min": 0.0,
+      "q1": 24.0,
+      "q3": 74.0,
+      "iqr": 50.0,
+      "max": 99.0,
+      "skew": -0.0
+    },
+    {
+      "variabel": "Total_Children",
+      "n": 2228,
+      "missing": 0,
+      "mean": 0.95,
+      "median": 1.0,
+      "sd": 0.75,
+      "min": 0.0,
+      "q1": 0.0,
+      "q3": 1.0,
+      "iqr": 1.0,
+      "max": 3.0,
+      "skew": 0.41
+    },
+    {
+      "variabel": "Total_Spending",
+      "n": 2228,
+      "missing": 0,
+      "mean": 605.22,
+      "median": 396.0,
+      "sd": 601.63,
+      "min": 5.0,
+      "q1": 69.0,
+      "q3": 1044.25,
+      "iqr": 975.25,
+      "max": 2525.0,
+      "skew": 0.86
+    },
+    {
+      "variabel": "MntWines",
+      "n": 2228,
+      "missing": 0,
+      "mean": 303.75,
+      "median": 173.5,
+      "sd": 336.56,
+      "min": 0.0,
+      "q1": 24.0,
+      "q3": 503.25,
+      "iqr": 479.25,
+      "max": 1493.0,
+      "skew": 1.18
+    },
+    {
+      "variabel": "MntMeatProducts",
+      "n": 2228,
+      "missing": 0,
+      "mean": 166.74,
+      "median": 67.0,
+      "sd": 225.52,
+      "min": 0.0,
+      "q1": 16.0,
+      "q3": 231.25,
+      "iqr": 215.25,
+      "max": 1725.0,
+      "skew": 2.09
+    },
+    {
+      "variabel": "Total_Purchases",
+      "n": 2228,
+      "missing": 0,
+      "mean": 12.53,
+      "median": 12.0,
+      "sd": 7.19,
+      "min": 0.0,
+      "q1": 6.0,
+      "q3": 18.0,
+      "iqr": 12.0,
+      "max": 32.0,
+      "skew": 0.3
+    },
+    {
+      "variabel": "NumStorePurchases",
+      "n": 2228,
+      "missing": 0,
+      "mean": 5.79,
+      "median": 5.0,
+      "sd": 3.25,
+      "min": 0.0,
+      "q1": 3.0,
+      "q3": 8.0,
+      "iqr": 5.0,
+      "max": 13.0,
+      "skew": 0.7
+    },
+    {
+      "variabel": "NumWebPurchases",
+      "n": 2228,
+      "missing": 0,
+      "mean": 4.08,
+      "median": 4.0,
+      "sd": 2.78,
+      "min": 0.0,
+      "q1": 2.0,
+      "q3": 6.0,
+      "iqr": 4.0,
+      "max": 27.0,
+      "skew": 1.39
+    },
+    {
+      "variabel": "NumCatalogPurchases",
+      "n": 2228,
+      "missing": 0,
+      "mean": 2.66,
+      "median": 2.0,
+      "sd": 2.92,
+      "min": 0.0,
+      "q1": 0.0,
+      "q3": 4.0,
+      "iqr": 4.0,
+      "max": 28.0,
+      "skew": 1.89
+    },
+    {
+      "variabel": "NumDealsPurchases",
+      "n": 2228,
+      "missing": 0,
+      "mean": 2.33,
+      "median": 2.0,
+      "sd": 1.93,
+      "min": 0.0,
+      "q1": 1.0,
+      "q3": 3.0,
+      "iqr": 2.0,
+      "max": 15.0,
+      "skew": 2.42
+    },
+    {
+      "variabel": "NumWebVisitsMonth",
+      "n": 2228,
+      "missing": 0,
+      "mean": 5.32,
+      "median": 6.0,
+      "sd": 2.43,
+      "min": 0.0,
+      "q1": 3.0,
+      "q3": 7.0,
+      "iqr": 4.0,
+      "max": 20.0,
+      "skew": 0.21
+    }
+  ],
+  "by_children": {
+    "Punya Anak": {
+      "n": 1594,
+      "pct": 71.54,
+      "income_median": 46095.5,
+      "spend_mean": 406.49,
+      "spend_median": 198.0,
+      "spend_share_pct": 48.05,
+      "deals_mean": 2.8,
+      "response_pct": 10.23
+    },
+    "Tidak Punya Anak": {
+      "n": 634,
+      "pct": 28.46,
+      "income_median": 72045.5,
+      "spend_mean": 1104.87,
+      "spend_median": 1188.5,
+      "spend_share_pct": 51.95,
+      "deals_mean": 1.14,
+      "response_pct": 26.5
+    }
+  },
+  "by_education": [
+    {
+      "education": "PhD",
+      "n": 483,
+      "pct": 21.68,
+      "income_median": 55212.0,
+      "spend_mean": 670.77,
+      "spend_median": 493.0,
+      "wines_mean": 403.86,
+      "response_pct": 20.7
+    },
+    {
+      "education": "Master",
+      "n": 367,
+      "pct": 16.47,
+      "income_median": 50943.0,
+      "spend_mean": 613.32,
+      "spend_median": 390.0,
+      "wines_mean": 334.5,
+      "response_pct": 15.26
+    },
+    {
+      "education": "Graduation",
+      "n": 1124,
+      "pct": 50.45,
+      "income_median": 51948.0,
+      "spend_mean": 617.7,
+      "spend_median": 411.5,
+      "wines_mean": 283.21,
+      "response_pct": 13.43
+    },
+    {
+      "education": "2n Cycle",
+      "n": 201,
+      "pct": 9.02,
+      "income_median": 46805.0,
+      "spend_mean": 501.03,
+      "spend_median": 205.0,
+      "wines_mean": 200.04,
+      "response_pct": 10.95
+    },
+    {
+      "education": "Basic",
+      "n": 53,
+      "pct": 2.38,
+      "income_median": 21063.0,
+      "spend_mean": 82.19,
+      "spend_median": 57.0,
+      "wines_mean": 7.26,
+      "response_pct": 3.77
+    }
+  ],
+  "product_shares": [
+    {
+      "kolom": "MntWines",
+      "kategori": "Wines",
+      "total": 676750,
+      "persen": 50.19,
+      "mean": 303.75,
+      "median": 173.5
+    },
+    {
+      "kolom": "MntMeatProducts",
+      "kategori": "Meat",
+      "total": 371496,
+      "persen": 27.55,
+      "mean": 166.74,
+      "median": 67.0
+    },
+    {
+      "kolom": "MntGoldProds",
+      "kategori": "Gold",
+      "total": 97789,
+      "persen": 7.25,
+      "mean": 43.89,
+      "median": 24.0
+    },
+    {
+      "kolom": "MntFishProducts",
+      "kategori": "Fish",
+      "total": 83587,
+      "persen": 6.2,
+      "mean": 37.52,
+      "median": 12.0
+    },
+    {
+      "kolom": "MntSweetProducts",
+      "kategori": "Sweet",
+      "total": 60217,
+      "persen": 4.47,
+      "mean": 27.03,
+      "median": 8.0
+    },
+    {
+      "kolom": "MntFruits",
+      "kategori": "Fruits",
+      "total": 58589,
+      "persen": 4.34,
+      "mean": 26.3,
+      "median": 8.0
+    }
+  ],
+  "channel_shares": [
+    {
+      "kolom": "NumStorePurchases",
+      "kanal": "Store",
+      "total": 12906,
+      "persen": 46.22,
+      "mean": 5.79,
+      "median": 5.0
+    },
+    {
+      "kolom": "NumWebPurchases",
+      "kanal": "Web",
+      "total": 9094,
+      "persen": 32.57,
+      "mean": 4.08,
+      "median": 4.0
+    },
+    {
+      "kolom": "NumCatalogPurchases",
+      "kanal": "Catalog",
+      "total": 5925,
+      "persen": 21.22,
+      "mean": 2.66,
+      "median": 2.0
+    }
+  ],
+  "campaign_rates": [
+    {
+      "kode": "AcceptedCmp1",
+      "nama": "Kampanye 1",
+      "jumlah": 144,
+      "persen": 6.46
+    },
+    {
+      "kode": "AcceptedCmp2",
+      "nama": "Kampanye 2",
+      "jumlah": 30,
+      "persen": 1.35
+    },
+    {
+      "kode": "AcceptedCmp3",
+      "nama": "Kampanye 3",
+      "jumlah": 162,
+      "persen": 7.27
+    },
+    {
+      "kode": "AcceptedCmp4",
+      "nama": "Kampanye 4",
+      "jumlah": 166,
+      "persen": 7.45
+    },
+    {
+      "kode": "AcceptedCmp5",
+      "nama": "Kampanye 5",
+      "jumlah": 161,
+      "persen": 7.23
+    },
+    {
+      "kode": "Response",
+      "nama": "Kampanye Terakhir (Response)",
+      "jumlah": 331,
+      "persen": 14.86
+    }
+  ],
+  "kmeans_eval": [
+    {
+      "k": 2,
+      "inertia": 3914.7,
+      "silhouette": 0.4832
+    },
+    {
+      "k": 3,
+      "inertia": 3045.65,
+      "silhouette": 0.4205
+    },
+    {
+      "k": 4,
+      "inertia": 2283.3,
+      "silhouette": 0.3935
+    },
+    {
+      "k": 5,
+      "inertia": 1971.75,
+      "silhouette": 0.384
+    },
+    {
+      "k": 6,
+      "inertia": 1775.18,
+      "silhouette": 0.3602
+    }
+  ],
+  "segments": [
+    {
+      "Segment": "VIP Tanpa Anak",
+      "jumlah_pelanggan": 522,
+      "pangsa_pelanggan_pct": 23.43,
+      "pendapatan_median": 77390.0,
+      "pendapatan_mean": 77274.44,
+      "usia_median": 45.0,
+      "rata_anak": 0.1,
+      "total_belanja": 747259,
+      "pangsa_belanja_pct": 55.42,
+      "belanja_mean": 1431.53,
+      "belanja_median": 1428.0,
+      "rata_wines": 660.1,
+      "rata_meat": 473.38,
+      "rata_deals": 1.17,
+      "rata_web": 5.14,
+      "rata_catalog": 6.05,
+      "rata_store": 8.27,
+      "rata_web_visits": 2.83,
+      "respons_terakhir_pct": 31.8,
+      "pernah_terima_kampanye_pct": 54.6
+    },
+    {
+      "Segment": "Keluarga Mapan Omnichannel",
+      "jumlah_pelanggan": 567,
+      "pangsa_pelanggan_pct": 25.45,
+      "pendapatan_median": 61346.0,
+      "pendapatan_mean": 61430.72,
+      "usia_median": 48.0,
+      "rata_anak": 1.12,
+      "total_belanja": 459323,
+      "pangsa_belanja_pct": 34.06,
+      "belanja_mean": 810.09,
+      "belanja_median": 775.0,
+      "rata_wines": 470.91,
+      "rata_meat": 162.46,
+      "rata_deals": 3.42,
+      "rata_web": 6.49,
+      "rata_catalog": 3.52,
+      "rata_store": 8.23,
+      "rata_web_visits": 5.26,
+      "respons_terakhir_pct": 9.7,
+      "pernah_terima_kampanye_pct": 25.57
+    },
+    {
+      "Segment": "Keluarga Besar Pemburu Diskon",
+      "jumlah_pelanggan": 391,
+      "pangsa_pelanggan_pct": 17.55,
+      "pendapatan_median": 40887.0,
+      "pendapatan_mean": 40741.78,
+      "usia_median": 48.0,
+      "rata_anak": 2.12,
+      "total_belanja": 49699,
+      "pangsa_belanja_pct": 3.69,
+      "belanja_mean": 127.11,
+      "belanja_median": 68.0,
+      "rata_wines": 70.48,
+      "rata_meat": 27.85,
+      "rata_deals": 3.11,
+      "rata_web": 2.42,
+      "rata_catalog": 0.72,
+      "rata_store": 3.49,
+      "rata_web_visits": 6.39,
+      "respons_terakhir_pct": 9.97,
+      "pernah_terima_kampanye_pct": 17.14
+    },
+    {
+      "Segment": "Pembeli Hemat Kunjungan Web Tinggi",
+      "jumlah_pelanggan": 748,
+      "pangsa_pelanggan_pct": 33.57,
+      "pendapatan_median": 32746.0,
+      "pendapatan_mean": 33012.24,
+      "usia_median": 39.0,
+      "rata_anak": 0.81,
+      "total_belanja": 92147,
+      "pangsa_belanja_pct": 6.83,
+      "belanja_mean": 123.19,
+      "belanja_median": 72.0,
+      "rata_wines": 50.29,
+      "rata_meat": 28.59,
+      "rata_deals": 1.89,
+      "rata_web": 2.39,
+      "rata_catalog": 0.66,
+      "rata_store": 3.42,
+      "rata_web_visits": 6.53,
+      "respons_terakhir_pct": 9.49,
+      "pernah_terima_kampanye_pct": 14.3
+    }
+  ],
+  "confounders": {
+    "webvisits_vs_spending": {
+      "n": 2202,
+      "raw_r": -0.4982,
+      "raw_p": 1.842441052483423e-138,
+      "raw_coef": -123.619,
+      "raw_r2": 0.2482,
+      "partial_r": 0.1602,
+      "partial_p": 3.996872345913464e-14,
+      "ctrl_coef": 30.393,
+      "ctrl_r2": 0.6943
+    },
+    "webvisits_vs_webpurchases": {
+      "n": 2202,
+      "raw_r": -0.0518,
+      "raw_p": 0.015024660616633061,
+      "raw_coef": -0.058,
+      "raw_r2": 0.0027,
+      "partial_r": 0.3753,
+      "partial_p": 1.4166131361952823e-74,
+      "ctrl_coef": 0.514,
+      "ctrl_r2": 0.3218
+    },
+    "deals_vs_spending": {
+      "n": 2202,
+      "raw_r": -0.0658,
+      "raw_p": 0.002004801028579099,
+      "raw_coef": -20.59,
+      "raw_r2": 0.0043,
+      "partial_r": 0.2446,
+      "partial_p": 2.2673552812578392e-31,
+      "ctrl_coef": 47.7,
+      "ctrl_r2": 0.705
+    },
+    "cmp15_vs_spending": {
+      "n": 2202,
+      "raw_r": 0.4581,
+      "raw_p": 1.1042976154285498e-114,
+      "raw_coef": 405.454,
+      "raw_r2": 0.2099,
+      "partial_r": 0.2793,
+      "partial_p": 9.475218553577674e-41,
+      "ctrl_coef": 143.399,
+      "ctrl_r2": 0.7367
+    },
+    "logit_response_std": [
+      {
+        "variabel": "Income_Asli",
+        "coef_std": -0.059,
+        "odds_ratio": 0.942,
+        "p_value": 0.6850559920514616
+      },
+      {
+        "variabel": "Total_Children",
+        "coef_std": -0.332,
+        "odds_ratio": 0.717,
+        "p_value": 0.002023092382826847
+      },
+      {
+        "variabel": "Recency",
+        "coef_std": -0.815,
+        "odds_ratio": 0.443,
+        "p_value": 2.3992082666455065e-24
+      },
+      {
+        "variabel": "Tenure_Days",
+        "coef_std": 0.696,
+        "odds_ratio": 2.006,
+        "p_value": 6.238601822894429e-16
+      },
+      {
+        "variabel": "Total_Spending",
+        "coef_std": 0.24,
+        "odds_ratio": 1.271,
+        "p_value": 0.0790943103824108
+      },
+      {
+        "variabel": "Total_Accepted_Cmp",
+        "coef_std": 0.953,
+        "odds_ratio": 2.594,
+        "p_value": 1.2722175170008661e-37
+      },
+      {
+        "variabel": "NumWebVisitsMonth",
+        "coef_std": 0.22,
+        "odds_ratio": 1.246,
+        "p_value": 0.03747366819048719
+      },
+      {
+        "variabel": "NumDealsPurchases",
+        "coef_std": 0.136,
+        "odds_ratio": 1.145,
+        "p_value": 0.08494245291050102
+      }
+    ],
+    "channel_ols": {
+      "r2": 0.7927,
+      "coef_catalog": 69.31,
+      "coef_store": 31.38,
+      "coef_web": 29.42,
+      "p_catalog": 4.554978695824243e-109,
+      "p_store": 3.4704295100504423e-35,
+      "p_web": 8.931630104041643e-30
+    }
+  }
+}
