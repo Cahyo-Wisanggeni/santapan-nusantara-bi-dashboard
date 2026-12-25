@@ -113,10 +113,6 @@ def fmt_p(val: float | None) -> str:
     return f"{mantissa.replace('.', ',')} \u00d7 10<sup>{exp_txt}</sup>"
 
 
-def fmt_date(val: date) -> str:
-    return f"{val.day} {MONTHS_ID[val.month - 1]} {val.year}"
-
-
 def inject_global_styles() -> None:
     st.html(f"<style>{STYLE_CSS.read_text(encoding='utf-8')}</style>")
 
@@ -148,7 +144,7 @@ def html_table(headers: list[tuple[str, str]], rows: list[list[str]], label: str
     )
 
 
-@st.cache_data(show_spinner="Memuat dataset analitik pelanggan...")
+@st.cache_data(show_spinner="Memuat data pelanggan...")
 def load_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     if not DATA_CSV.exists():
         raise FileNotFoundError(f"File dataset tidak ditemukan: {DATA_CSV}")
@@ -207,9 +203,9 @@ def reset_all_filters() -> None:
 
 def render_top_header(n_filtered: int, n_total: int, csv_bytes: bytes) -> None:
     if n_filtered == n_total:
-        subtitle = f"PT Santapan Nusantara Retail. Seluruh {fmt_int(n_total)} pelanggan ditampilkan."
+        subtitle = f"PT Santapan Nusantara Retail, {fmt_int(n_total)} pelanggan"
     else:
-        subtitle = f"PT Santapan Nusantara Retail. Menampilkan {fmt_int(n_filtered)} dari {fmt_int(n_total)} pelanggan."
+        subtitle = f"PT Santapan Nusantara Retail, {fmt_int(n_filtered)} dari {fmt_int(n_total)} pelanggan"
 
     with st.container(key="topbar"):
         col_brand, col_dl = st.columns([5, 1], vertical_alignment="center")
@@ -301,20 +297,20 @@ def render_kpi_strip(df_f: pd.DataFrame, df_all: pd.DataFrame) -> None:
     aov = (total_spending / total_purchases) if total_purchases > 0 else 0.0
 
     if resp_count >= need:
-        lead_note = f"{fmt_int(resp_count)} dari {fmt_int(n_cust)} pelanggan merespons. Titik impas {fmt_int(need)} respons sudah terlewati."
+        lead_note = f"{fmt_int(resp_count)} dari {fmt_int(n_cust)} pelanggan merespons. Impas tercapai di {fmt_int(need)} respons."
     else:
-        lead_note = f"{fmt_int(resp_count)} dari {fmt_int(n_cust)} pelanggan merespons. Titik impas {fmt_int(need)} respons, kurang {fmt_int(need - resp_count)}."
+        lead_note = f"{fmt_int(resp_count)} dari {fmt_int(n_cust)} pelanggan merespons. Butuh {fmt_int(need - resp_count)} lagi untuk impas."
     net_word = '<span class="good">Surplus</span>' if net_u >= 0 else '<span class="bad">Defisit</span>'
 
     spend_note = f"Median {fmt_int(median_spend)} per pelanggan"
-    cust_note = "Seluruh basis analitik"
-    inc_note = f"Dari {fmt_int(n_inc_asli)} data pendapatan asli"
+    cust_note = f"Dalam {df_f['Segment'].nunique()} segmen"
+    inc_note = f"Dari {fmt_int(n_inc_asli)} pelanggan yang datanya ada"
     if is_filtered:
-        spend_note = f"{fmt_pct(spend_share, 1)} dari basis, median {fmt_int(median_spend)}"
+        spend_note = f"{fmt_pct(spend_share, 1)} dari total, median {fmt_int(median_spend)}"
         cust_note = f"{fmt_pct(n_cust / n_all * 100.0, 1)} dari {fmt_int(n_all)} pelanggan"
         if median_inc is not None and base_median_inc > 0:
             diff = (median_inc - base_median_inc) / base_median_inc * 100.0
-            inc_note = f"{fmt_signed_dec(diff, 1)}% dibanding basis, n = {fmt_int(n_inc_asli)}"
+            inc_note = f"{fmt_pct(abs(diff), 1)} di {'atas' if diff >= 0 else 'bawah'} median semua pelanggan"
 
     scale_max = min(100.0, max(40.0, resp_rate * 1.15))
     st.html(
@@ -343,7 +339,7 @@ def render_kpi_strip(df_f: pd.DataFrame, df_all: pd.DataFrame) -> None:
               <div class="kpi-note">{spend_note}</div>
             </div>
             <div>
-              <div class="kpi-label">Pelanggan analitik</div>
+              <div class="kpi-label">Jumlah pelanggan</div>
               <div class="kpi-value">{fmt_int(n_cust)}</div>
               <div class="kpi-note">{cust_note}</div>
             </div>
@@ -353,7 +349,7 @@ def render_kpi_strip(df_f: pd.DataFrame, df_all: pd.DataFrame) -> None:
               <div class="kpi-note">{inc_note}</div>
             </div>
             <div>
-              <div class="kpi-label">Nilai order rata-rata (AOV)</div>
+              <div class="kpi-label">Rata-rata nilai order (AOV)</div>
               <div class="kpi-value">{fmt_dec(aov, 2)}</div>
               <div class="kpi-note">{fmt_int(total_purchases)} transaksi di 3 kanal</div>
             </div>
@@ -363,7 +359,7 @@ def render_kpi_strip(df_f: pd.DataFrame, df_all: pd.DataFrame) -> None:
     )
 
 
-def render_funnel(n_cust: int, n_any_cmp: int, n_resp: int) -> None:
+def render_funnel(n_cust: int, n_any_cmp: int, n_resp: int, is_all: bool) -> None:
     any_rate = (n_any_cmp / n_cust * 100.0) if n_cust > 0 else 0.0
     last_from_any = (n_resp / n_any_cmp * 100.0) if n_any_cmp > 0 else 0.0
     overall_rate = (n_resp / n_cust * 100.0) if n_cust > 0 else 0.0
@@ -376,9 +372,9 @@ def render_funnel(n_cust: int, n_any_cmp: int, n_resp: int) -> None:
 
     st.html(
         '<ol class="funnel">'
-        + stage("Pelanggan analitik", n_cust, 100.0)
-        + f'<li class="funnel-step"><b>{fmt_pct(any_rate, 1)}</b> pernah menerima kampanye</li>'
-        + stage("Pernah menerima kampanye", n_any_cmp, any_rate)
+        + stage("Semua pelanggan" if is_all else "Pelanggan terpilih", n_cust, 100.0)
+        + f'<li class="funnel-step"><b>{fmt_pct(any_rate, 1)}</b> pernah merespons kampanye</li>'
+        + stage("Pernah merespons, dari 6 kampanye", n_any_cmp, any_rate)
         + f'<li class="funnel-step"><b>{fmt_pct(last_from_any, 1)}</b> di antaranya merespons kampanye terakhir</li>'
         + stage("Merespons kampanye terakhir", n_resp, overall_rate)
         + "</ol>"
@@ -506,7 +502,7 @@ def chart_cohort_trend(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
         col=1,
     )
 
-    summary = "Setiap bulan mengelompokkan pelanggan menurut tanggal daftar."
+    summary = "Pelanggan dikelompokkan menurut bulan daftar."
     if len(monthly) >= 3:
         x_idx = np.arange(len(monthly), dtype=float)
         slope, intercept = np.polyfit(x_idx, monthly["resp_pct"].to_numpy(dtype=float), 1)
@@ -516,9 +512,9 @@ def chart_cohort_trend(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
             col=1,
         )
         if slope < 0:
-            summary = "Pelanggan yang mendaftar lebih awal cenderung lebih responsif. Garis putus-putus adalah tren linear."
+            summary = "Pelanggan yang mendaftar lebih awal cenderung lebih sering merespons. Garis putus-putus menunjukkan tren."
         else:
-            summary = "Pelanggan yang mendaftar belakangan cenderung lebih responsif. Garis putus-putus adalah tren linear."
+            summary = "Pelanggan yang mendaftar belakangan cenderung lebih sering merespons. Garis putus-putus menunjukkan tren."
 
     apply_base_plotly_layout(fig, height=360, margin_t=26)
     fig.update_layout(showlegend=False, bargap=0.35)
@@ -527,12 +523,12 @@ def chart_cohort_trend(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
     fig.update_xaxes(tickvals=[ts[i] for i in ticks], ticktext=[monthly["label"][i] for i in ticks], tickangle=0, fixedrange=True)
     fig.update_yaxes(tickformat=",.0f", rangemode="tozero", nticks=6, fixedrange=True, row=1, col=1)
     fig.update_yaxes(ticksuffix="%", rangemode="tozero", nticks=4, fixedrange=True, row=2, col=1)
-    panel_title(fig, "Total belanja per kohort", xref="paper", yref="y domain")
-    panel_title(fig, "Tingkat respons kampanye terakhir", xref="paper", yref="y2 domain")
+    panel_title(fig, "Total belanja", xref="paper", yref="y domain")
+    panel_title(fig, "Respons kampanye terakhir", xref="paper", yref="y2 domain")
 
     small = monthly[monthly["pelanggan"] < 10]
     if len(small) > 1:
-        summary += f" {len(small)} dari {len(monthly)} bulan berisi kurang dari 10 pelanggan, jadi persentasenya mudah berayun."
+        summary += f" {len(small)} dari {len(monthly)} bulan berisi kurang dari 10 pelanggan, jadi persentasenya mudah naik turun."
     elif len(small) == 1 and len(monthly) >= 3 and small.index[0] == 0:
         first = small.iloc[0]
         fig.add_annotation(
@@ -592,16 +588,16 @@ def chart_campaign_rates(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
         ("Terakhir", "Response"),
     ]
     n_cust = len(df_f)
-    cdf = pd.DataFrame([{"kampanye": label, "penerima": int(df_f[col].sum())} for label, col in cmp_cols])
-    cdf["rate"] = cdf["penerima"] / n_cust * 100.0 if n_cust > 0 else 0.0
+    cdf = pd.DataFrame([{"kampanye": label, "jumlah": int(df_f[col].sum())} for label, col in cmp_cols])
+    cdf["rate"] = cdf["jumlah"] / n_cust * 100.0 if n_cust > 0 else 0.0
 
     above = cdf.loc[cdf["rate"] >= BREAKEVEN_RATE, "kampanye"].tolist()
     if above:
-        summary = f"{len(above)} dari 6 kampanye mencapai ambang impas: {', '.join(above)}."
+        summary = f"{len(above)} dari 6 kampanye mencapai impas: {', '.join(above)}."
     else:
         best = cdf.loc[cdf["rate"].idxmax()]
-        name = "kampanye terakhir" if best["kampanye"] == "Terakhir" else best["kampanye"]
-        summary = f"Belum ada yang mencapai impas. Tertinggi {name}, {fmt_pct(best['rate'], 1)}."
+        name = "Kampanye terakhir" if best["kampanye"] == "Terakhir" else best["kampanye"]
+        summary = f"{name} paling tinggi, {fmt_pct(best['rate'], 1)}, tetapi belum impas."
 
     fig = go.Figure(
         go.Bar(
@@ -611,8 +607,8 @@ def chart_campaign_rates(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
             width=0.5,
             marker_color=[ACCENT if label == "Terakhir" or r >= BREAKEVEN_RATE else SOFT for label, r in zip(cdf["kampanye"], cdf["rate"])],
             text=[fmt_pct(v, 1) for v in cdf["rate"]],
-            customdata=cdf["penerima"],
-            hovertemplate="<b>%{y}</b><br>Respons: %{x:.2f}%<br>Penerima: %{customdata:,.0f} pelanggan<extra></extra>",
+            customdata=cdf["jumlah"],
+            hovertemplate="<b>%{y}</b><br>Respons: %{x:.2f}%<br>Merespons: %{customdata:,.0f} pelanggan<extra></extra>",
         )
     )
     apply_base_plotly_layout(fig, height=340)
@@ -642,11 +638,11 @@ def chart_segment_share(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
     sdf = pd.DataFrame(rows)
     above = sdf.loc[sdf["resp_pct"] >= BREAKEVEN_RATE, "segmen"].tolist()
     if len(above) == len(sdf):
-        summary = "Semua segmen yang ditampilkan melewati ambang impas."
+        summary = "Semua segmen yang ditampilkan mencapai impas."
     elif above:
-        summary = f"Hanya {' dan '.join(above)} yang melewati ambang impas." if len(above) < 3 else f"{len(above)} segmen melewati ambang impas."
+        summary = f"Hanya {' dan '.join(above)} yang mencapai impas." if len(above) < 3 else f"{len(above)} segmen mencapai impas."
     else:
-        summary = "Belum ada segmen yang mencapai ambang impas."
+        summary = "Belum ada segmen yang mencapai impas."
 
     colors = [ACCENT if r >= BREAKEVEN_RATE else SOFT for r in sdf["resp_pct"]]
     fig = make_subplots(rows=2, cols=1, vertical_spacing=0.2)
@@ -679,11 +675,15 @@ def chart_segment_share(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
     return fig, summary
 
 
-def chart_people_children_edu(df_f: pd.DataFrame) -> go.Figure:
+def chart_people_children_edu(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
     grp = (
         df_f.groupby(["Education", "Has_Children"], as_index=False)
         .agg(median_spend=("Total_Spending", "median"), n=("Customer_Key", "count"))
     )
+    wide = grp.pivot(index="Education", columns="Has_Children", values="median_spend").reindex(columns=list(CHILD_COLORS)).dropna()
+    summary = "Memakai median karena sebaran belanja menceng ke kanan (skewness 0,86)."
+    if len(wide) > 1 and (wide["Tidak Punya Anak"] > wide["Punya Anak"]).all():
+        summary = f"Pelanggan tanpa anak belanja lebih banyak di semua tingkat pendidikan. {summary}"
     fig = go.Figure()
     for status, color in CHILD_COLORS.items():
         sub = grp[grp["Has_Children"] == status].copy()
@@ -708,7 +708,7 @@ def chart_people_children_edu(df_f: pd.DataFrame) -> go.Figure:
     fig.update_layout(barmode="group", bargap=0.28, showlegend=True)
     fig.update_yaxes(categoryorder="array", categoryarray=EDU_ORDER)
     fig.update_xaxes(range=[0, float(grp["median_spend"].max()) * 1.16 or 1.0])
-    return fig
+    return fig, summary
 
 
 def channel_summary(df_f: pd.DataFrame) -> str:
@@ -717,7 +717,7 @@ def channel_summary(df_f: pd.DataFrame) -> str:
     if grand <= 0:
         return "Belum ada transaksi pada filter ini."
     lead = max(totals, key=totals.get)
-    return f"{lead} memegang volume terbesar, {fmt_pct(totals[lead] / grand * 100.0, 1)} dari {fmt_int(grand)} transaksi."
+    return f"{lead} paling sering dipakai."
 
 
 def render_channel_matrix(df_f: pd.DataFrame) -> None:
@@ -727,7 +727,7 @@ def render_channel_matrix(df_f: pd.DataFrame) -> None:
     peak = float(counts.to_numpy().max()) or 1.0
     grand = float(counts.to_numpy().sum()) or 1.0
     head = "".join(
-        f'<th scope="col">{label}<span>{fmt_pct(float(counts[col].sum()) / grand * 100.0, 1)} volume</span></th>' for label, col in CHANNELS
+        f'<th scope="col">{label}<span>{fmt_pct(float(counts[col].sum()) / grand * 100.0, 1)} transaksi</span></th>' for label, col in CHANNELS
     )
     body = "".join(
         f'<tr><th scope="row">{SEGMENT_SHORT[seg]}</th>'
@@ -775,7 +775,7 @@ def chart_income_vs_spending(df_f: pd.DataFrame) -> go.Figure:
             )
         )
     apply_base_plotly_layout(fig, height=430, margin_t=40)
-    fig.update_xaxes(title_text="Pendapatan tahunan asli", tickformat=",.0f", nticks=9)
+    fig.update_xaxes(title_text="Pendapatan per tahun", tickformat=",.0f", nticks=9)
     fig.update_yaxes(title_text="Total belanja (2 tahun)", tickformat=",.0f", rangemode="tozero")
     return fig
 
@@ -882,32 +882,32 @@ def render_findings(df_all: pd.DataFrame, metrics: dict[str, Any]) -> None:
         finding(
             "Kunjungan web tidak menurunkan belanja",
             [(fmt_signed_dec(wv_sp.get("raw_r"), 3), "korelasi mentah"), (fmt_signed_dec(wv_sp.get("partial_r"), 3), "setelah dikontrol")],
-            f"Secara agregat, kunjungan situs web per bulan berkorelasi negatif dengan total belanja. Setelah pendapatan asli dan jumlah anak "
-            f"dikontrol pada {fmt_int(wv_sp.get('n'))} pelanggan, arahnya berbalik positif (p = {fmt_p(wv_sp.get('partial_p'))}). "
-            f"Korelasi parsial dengan transaksi web juga positif, {fmt_signed_dec(wv_wp.get('partial_r'), 3)}.",
-            "Ini Paradoks Simpson dengan confounder pendapatan dan jumlah anak. Rumah tangga berpendapatan lebih rendah sering membuka web untuk mencari promo, namun daya belinya memang lebih kecil.",
+            f"Sekilas, pelanggan yang sering membuka web belanjanya lebih kecil. Setelah pendapatan dan jumlah anak dikontrol, arahnya berbalik positif "
+            f"(n = {fmt_int(wv_sp.get('n'))}, p = {fmt_p(wv_sp.get('partial_p'))}). Kaitannya dengan transaksi web juga positif (r parsial = {fmt_signed_dec(wv_wp.get('partial_r'), 3)}).",
+            "Pola ini disebut Paradoks Simpson. Pelanggan berpendapatan rendah lebih sering membuka web, dan belanjanya memang lebih kecil.",
         ),
         finding(
-            f"Dampak kampanye menyusut {fmt_pct(shrink, 1)} setelah confounder dikontrol",
-            [(fmt_signed_dec(c15_sp.get("raw_coef"), 1), "belanja per kampanye, mentah"), (fmt_signed_dec(c15_sp.get("ctrl_coef"), 1), "setelah dikontrol")],
-            f"Setiap penerimaan kampanye tambahan (kampanye 1 sampai 5) berkaitan dengan belanja yang lebih tinggi (r = {fmt_signed_dec(c15_sp.get('raw_r'), 3)}). "
-            f"Setelah pendapatan asli, jumlah anak, dan lama keanggotaan dikontrol, kaitannya jauh lebih kecil (r parsial = {fmt_signed_dec(c15_sp.get('partial_r'), 3)}).",
-            f"Tanpa eksperimen acak (A/B test), koefisien {fmt_signed_dec(c15_sp.get('ctrl_coef'), 1)} belum membuktikan sebab akibat karena pelanggan setia lebih mudah menerima penawaran lanjutan.",
+            f"Kaitan kampanye dengan belanja menyusut {fmt_pct(shrink, 1)}",
+            [(fmt_signed_dec(c15_sp.get("raw_coef"), 1), "belanja per kampanye yang direspons"), (fmt_signed_dec(c15_sp.get("ctrl_coef"), 1), "setelah dikontrol")],
+            f"Pelanggan yang merespons lebih banyak kampanye (nomor 1 sampai 5) belanjanya lebih tinggi (r = {fmt_signed_dec(c15_sp.get('raw_r'), 3)}). "
+            f"Kaitan itu melemah setelah pendapatan, jumlah anak, dan lama keanggotaan dikontrol (r parsial = {fmt_signed_dec(c15_sp.get('partial_r'), 3)}).",
+            f"Angka {fmt_signed_dec(c15_sp.get('ctrl_coef'), 1)} belum membuktikan sebab akibat, karena pelanggan setia mungkin memang lebih mudah merespons. Untuk memastikannya perlu A/B test.",
         ),
         finding(
-            "Pengiriman massal rugi, target VIP melewati impas",
-            [(fmt_pct(kpis_m.get("response_rate_pct"), 2), "respons kirim massal"), (fmt_pct(vip_rate, 2), "respons VIP Tanpa Anak")],
-            f"Dengan biaya kontak 3 dan hasil 11 per respons, ambang impas adalah {fmt_pct(kpis_m.get('breakeven_rate_pct'), 2)}. "
-            f"Kampanye terakhir ke seluruh pelanggan menghasilkan selisih {fmt_signed_int(kpis_m.get('mass_net_unit'))} unit. "
-            f"Segmen VIP Tanpa Anak (n = {fmt_int(len(vip))}) mencatat surplus {fmt_signed_int(kpis_m.get('vip_net_unit'))} unit.",
-            "Pada model logistik terstandarisasi, kaitan terkuat dengan respons adalah riwayat menerima kampanye (OR = 2,59), lama keanggotaan (OR = 2,01), dan recency rendah (OR = 0,44).",
+            "Kirim ke semua pelanggan rugi, ke VIP untung",
+            [(fmt_pct(kpis_m.get("response_rate_pct"), 2), "respons semua pelanggan"), (fmt_pct(vip_rate, 2), "respons VIP Tanpa Anak")],
+            f"Satu kontak berbiaya 3 dan satu respons menghasilkan 11, jadi impas ada di {fmt_pct(kpis_m.get('breakeven_rate_pct'), 2)}. "
+            f"Kampanye terakhir menghasilkan {fmt_signed_int(kpis_m.get('mass_net_unit'))} unit dari semua pelanggan dan {fmt_signed_int(kpis_m.get('vip_net_unit'))} unit "
+            f"dari {fmt_int(len(vip))} pelanggan VIP Tanpa Anak.",
+            "Menurut model logistik, peluang merespons lebih tinggi pada pelanggan yang pernah merespons kampanye lain (OR = 2,59) dan yang lebih lama menjadi anggota (OR = 2,01). "
+            "Peluangnya turun jika pembelian terakhir sudah lama (OR = 0,44).",
         ),
         finding(
-            "Katalog unggul di nilai per transaksi, toko di volume",
-            [(fmt_signed_dec(ch_ols.get("coef_web"), 2), "Web"), (fmt_signed_dec(ch_ols.get("coef_store"), 2), "Toko"), (fmt_signed_dec(ch_ols.get("coef_catalog"), 2), "Katalog")],
-            f"Toko fisik menyumbang 46,22% volume (12.906 dari 27.925 transaksi), sedangkan katalog 21,22%. Pada regresi OLS yang mengontrol pendapatan asli "
-            f"dan jumlah anak (R\u00b2 = {fmt_dec(ch_ols.get('r2'), 3)}), setiap transaksi katalog berkaitan dengan tambahan belanja lebih dari 2 kali toko maupun web.",
-            "Pembelanja produk bernilai tinggi (Wines dan Meat) cenderung memilih katalog, sehingga koefisien kanal juga mencerminkan preferensi segmen.",
+            "Katalog unggul di nilai, toko di jumlah transaksi",
+            [(fmt_signed_dec(ch_ols.get("coef_web"), 2), "per transaksi web"), (fmt_signed_dec(ch_ols.get("coef_store"), 2), "per transaksi toko"), (fmt_signed_dec(ch_ols.get("coef_catalog"), 2), "per transaksi katalog")],
+            f"Toko fisik mencatat 46,22% transaksi (12.906 dari 27.925), katalog 21,22%. Tambahan belanja yang berkaitan dengan satu transaksi katalog "
+            f"lebih dari 2 kali lipat toko atau web, setelah pendapatan dan jumlah anak dikontrol (OLS, R\u00b2 = {fmt_dec(ch_ols.get('r2'), 3)}).",
+            "Belanja Wines dan Meat paling erat kaitannya dengan transaksi katalog, jadi selisih ini sebagian bisa berasal dari jenis produk yang dibeli.",
         ),
     ]
     st.html(f'<div class="findings">{"".join(items)}</div>')
@@ -915,19 +915,19 @@ def render_findings(df_all: pd.DataFrame, metrics: dict[str, Any]) -> None:
 
 def render_correlation_table(metrics: dict[str, Any]) -> None:
     conf = metrics.get("confounders", {})
-    ctrl = "Pendapatan asli, jumlah anak"
+    ctrl = "Pendapatan, jumlah anak"
     specs = [
-        ("Kunjungan web per bulan dan total belanja", "webvisits_vs_spending", ctrl, "Berbalik arah (Paradoks Simpson). Kunjungan web tidak menurunkan belanja."),
-        ("Kunjungan web per bulan dan transaksi web", "webvisits_vs_webpurchases", ctrl, "Pada pendapatan dan jumlah anak setara, kunjungan web lebih tinggi berkaitan dengan transaksi web lebih banyak."),
-        ("Pembelian diskon dan total belanja", "deals_vs_spending", ctrl, "Diskon menarik rumah tangga berpenghasilan menengah ke bawah, bukan menurunkan belanja di kelas yang sama."),
-        ("Kampanye diterima (1 sampai 5) dan total belanja", "cmp15_vs_spending", ctrl + ", lama keanggotaan", "Sekitar 65% kemiringan mentah (+405,5 ke +143,4) berasal dari perbedaan pendapatan dan lama keanggotaan."),
+        ("Kunjungan web dan total belanja", "webvisits_vs_spending", ctrl, "Arahnya berbalik (Paradoks Simpson). Kunjungan web tidak menurunkan belanja."),
+        ("Kunjungan web dan transaksi web", "webvisits_vs_webpurchases", ctrl, "Pada pendapatan dan jumlah anak yang setara, pelanggan yang lebih sering membuka web juga lebih sering bertransaksi di web."),
+        ("Pembelian diskon dan total belanja", "deals_vs_spending", ctrl, "Pada pendapatan dan jumlah anak yang setara, pelanggan yang lebih sering membeli diskon belanjanya lebih tinggi."),
+        ("Respons kampanye 1 sampai 5 dan total belanja", "cmp15_vs_spending", ctrl + ", lama keanggotaan", "Sekitar 65% kaitannya hilang setelah ketiga faktor ini dikontrol (+405,5 menjadi +143,4)."),
     ]
     rows = []
     for name, key, control, meaning in specs:
         m = conf.get(key, {})
         rows.append([name, fmt_signed_dec(m.get("raw_r"), 4), fmt_signed_dec(m.get("partial_r"), 4), fmt_p(m.get("partial_p")), control, meaning])
     html_table(
-        [("Pasangan variabel", "key"), ("r mentah", "num"), ("r parsial", "num"), ("p parsial", "num"), ("Dikontrol", ""), ("Arti bagi bisnis", "wide")],
+        [("Pasangan variabel", "key"), ("r mentah", "num"), ("r parsial", "num"), ("p parsial", "num"), ("Faktor yang dikontrol", ""), ("Arti bagi bisnis", "wide")],
         rows,
         "Tabel korelasi mentah dan parsial",
     )
@@ -939,7 +939,7 @@ def render_data_audit(cleaning_log: pd.DataFrame) -> None:
         <ol class="lineage">
           <li><strong>2.242 baris</strong><span>Data mentah, marketing_campaign_peserta.csv</span></li>
           <li><strong>2.240 unik</strong><span>2 duplikat identik dihapus, konflik ID 3972 dipisahkan (marketing_campaign_clean.csv)</span></li>
-          <li><strong>2.228 pelanggan</strong><span>12 baris dengan error domain kritis dikeluarkan, lalu dibagi ke 4 segmen K-Means (data_analitik_pelanggan.csv)</span></li>
+          <li><strong>2.228 pelanggan</strong><span>12 baris dengan nilai tidak wajar dikeluarkan, lalu sisanya dibagi ke 4 segmen K-Means (data_analitik_pelanggan.csv)</span></li>
         </ol>
         """
     )
@@ -1007,12 +1007,7 @@ def main() -> None:
 
     if len(df_f) == 0:
         with card("kosong"):
-            card_heading(
-                "Tidak ada pelanggan yang cocok dengan filter ini",
-                f"Pendaftaran {fmt_date(start_d)} sampai {fmt_date(end_d)}, {st.session_state['f_segment']}, "
-                f"{st.session_state['f_edu']}, {st.session_state['f_child']}, {st.session_state['f_age']}, {st.session_state['f_marital']}. "
-                "Longgarkan salah satu filter, atau reset semuanya.",
-            )
+            card_heading("Tidak ada pelanggan yang cocok dengan filter ini", "Longgarkan salah satu filter di atas, atau reset semuanya.")
             st.button("Reset semua filter", type="primary", on_click=reset_all_filters, key="empty_reset_btn")
         st.stop()
 
@@ -1029,15 +1024,16 @@ def main() -> None:
     with tab_exec:
         col_funnel, col_trend = st.columns([1, 1.9], gap="small")
         with col_funnel, card("funnel", stretch=True):
-            card_heading("Funnel konversi kampanye", "Dari basis pelanggan sampai respons kampanye terakhir.")
+            card_heading("Funnel respons kampanye")
             render_funnel(
                 n_cust=len(df_f),
                 n_any_cmp=int((df_f["Total_Accepted_All"] > 0).sum()),
                 n_resp=int(df_f["Response"].sum()),
+                is_all=len(df_f) == len(df),
             )
         with col_trend, card("kohort", stretch=True):
             fig, summary = chart_cohort_trend(df_f)
-            card_heading("Belanja dan respons menurut bulan pendaftaran", summary)
+            card_heading("Tren per bulan pendaftaran", summary)
             show_chart(fig, "chart_kohort")
 
         with st.container(key="row3"):
@@ -1058,28 +1054,26 @@ def main() -> None:
     with tab_4p:
         r1_left, r1_right = st.columns(2, gap="small")
         with r1_left, card("people", stretch=True):
-            card_heading(
-                "People (PB1): median belanja menurut pendidikan dan status anak",
-                "Median dipakai karena distribusi belanja menceng ke kanan (skewness 0,86 pada seluruh basis).",
-            )
-            show_chart(chart_people_children_edu(df_f), "chart_people")
+            fig, summary = chart_people_children_edu(df_f)
+            card_heading("People (PB1): median belanja", summary)
+            show_chart(fig, "chart_people")
         with r1_right, card("place", stretch=True):
             coef = metrics.get("confounders", {}).get("channel_ols", {}).get("coef_catalog")
             card_heading(
-                "Place (PB4): jumlah transaksi per kanal dan segmen",
-                f"{channel_summary(df_f)} Pada regresi OLS seluruh basis, katalog bernilai {fmt_signed_dec(coef, 2)} belanja per transaksi.",
+                "Place (PB4): transaksi per kanal",
+                f"{channel_summary(df_f)} Nilai per transaksi tertinggi ada di katalog, {fmt_signed_dec(coef, 2)} menurut regresi OLS atas semua pelanggan.",
             )
             render_channel_matrix(df_f)
 
         with card("pendapatan"):
             card_heading(
-                "Pendapatan dan total belanja menurut segmen (PB1 dan PB2)",
-                "Setiap titik adalah satu pelanggan. Hanya pendapatan asli yang ditampilkan, tanpa nilai imputasi.",
+                "Pendapatan dan belanja (PB1, PB2)",
+                "Pelanggan yang pendapatannya hasil imputasi tidak ditampilkan.",
             )
             show_chart(chart_income_vs_spending(df_f), "chart_pendapatan")
 
         with card("profil"):
-            card_heading("Profil segmen K-Means", f"Mengikuti filter aktif. Ambang impas respons {fmt_pct(BREAKEVEN_RATE, 2)}.")
+            card_heading("Profil segmen K-Means", f"Surplus berarti respons segmen mencapai impas {fmt_pct(BREAKEVEN_RATE, 2)}.")
             render_segment_table(df_f)
 
     with tab_conf:
@@ -1087,8 +1081,8 @@ def main() -> None:
             c_title, c_toggle = st.columns([2.4, 1], vertical_alignment="top")
             with c_title:
                 card_heading(
-                    "Paradoks Simpson: kunjungan web dan total belanja",
-                    "Kunjungan web tinggi berkumpul pada segmen berpendapatan lebih rendah. Di kelas yang sama, arahnya berbalik positif. Titik digeser sedikit agar tidak bertumpuk.",
+                    "Paradoks Simpson: kunjungan web",
+                    "Segmen berpendapatan rendah lebih sering membuka web. Setelah pendapatan dan jumlah anak dikontrol, kaitan kunjungan web dengan belanja menjadi positif. Titik digeser sedikit agar tidak bertumpuk.",
                 )
             with c_toggle:
                 color_mode = st.radio("Warnai titik menurut", ["Segmen", "Status anak"], horizontal=True, key="simpson_color_mode")
@@ -1097,16 +1091,16 @@ def main() -> None:
         with card("temuan"):
             card_heading(
                 "Empat temuan utama",
-                f"Dihitung dari seluruh basis {fmt_int(len(df))} pelanggan, jadi angkanya tidak berubah saat filter dipakai.",
+                f"Memakai semua {fmt_int(len(df))} pelanggan, jadi angkanya tidak berubah saat filter dipakai.",
             )
             render_findings(df, metrics)
 
         with card("korelasi"):
-            card_heading("Korelasi mentah dan parsial", "Dihitung dari 2.202 pelanggan dengan data pendapatan asli.")
+            card_heading("Korelasi mentah dan parsial", "Dihitung dari 2.202 pelanggan yang data pendapatannya ada.")
             render_correlation_table(metrics)
 
         with card("audit"):
-            card_heading("Asal data dan log pembersihan", f"{len(cleaning_log)} catatan pembersihan dan validasi, dari data mentah sampai data analitik.")
+            card_heading("Asal data dan log pembersihan")
             render_data_audit(cleaning_log)
 
 
