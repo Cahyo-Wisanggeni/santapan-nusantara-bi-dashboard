@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import date
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +12,6 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
-import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="Dashboard Pemasaran Pelanggan | PT Santapan Nusantara Retail",
@@ -23,6 +24,7 @@ DATA_DIR = BASE_DIR / "data"
 DATA_CSV = DATA_DIR / "data_analitik_pelanggan.csv"
 CLEANING_LOG_CSV = DATA_DIR / "data_cleaning_log.csv"
 METRICS_JSON = DATA_DIR / "metrics_summary.json"
+STYLE_CSS = BASE_DIR / "assets" / "style.css"
 
 MIN_DATE = date(2012, 7, 30)
 MAX_DATE = date(2014, 6, 29)
@@ -42,37 +44,58 @@ SEGMENT_SHORT = {
     "Pembeli Hemat Kunjungan Web Tinggi": "Pembeli Hemat",
 }
 
+# Token warna grafik. Nilainya sama dengan variabel di assets/style.css.
+INK = "#14213D"
+MUTED = "#52607A"
+LINE = "#DCE3EF"
+SURFACE = "#FFFFFF"
+ACCENT = "#2350B5"
+SOFT = "#A9BDE6"
+
+# Empat warna segmen lolos uji buta warna dan penglihatan normal untuk semua pasangan.
 SEGMENT_COLORS = {
-    "VIP Tanpa Anak": "#183D8F",
-    "Keluarga Mapan Omnichannel": "#0284C7",
-    "Keluarga Besar Pemburu Diskon": "#D97706",
-    "Pembeli Hemat Kunjungan Web Tinggi": "#64748B",
+    "VIP Tanpa Anak": "#2350B5",
+    "Keluarga Mapan Omnichannel": "#1BAF9A",
+    "Keluarga Besar Pemburu Diskon": "#E08A00",
+    "Pembeli Hemat Kunjungan Web Tinggi": "#C2447A",
 }
+CHILD_COLORS = {"Tidak Punya Anak": "#183D8F", "Punya Anak": "#7FA6E8"}
 
 EDU_ORDER = ["PhD", "Master", "Graduation", "2n Cycle", "Basic"]
 AGE_ORDER = ["18-30", "31-45", "46-60", ">60"]
 MARITAL_ORDER = ["Berpasangan", "Lajang", "Pernah Menikah", "Lainnya/Tidak Valid"]
+MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+CHANNELS = [("Toko fisik", "NumStorePurchases"), ("Situs web", "NumWebPurchases"), ("Katalog", "NumCatalogPurchases")]
+
+PLOTLY_CONFIG = {"displayModeBar": False, "responsive": True}
 
 
 def fmt_int(val: float | int | None) -> str:
     if val is None or pd.isna(val):
         return "-"
-    return f"{int(round(float(val))):,}".replace(",", ".")
+    return f"{int(round(float(val))):,}".replace(",", ".").replace("-", "\u2212")
 
 
 def fmt_signed_int(val: float | int | None) -> str:
     if val is None or pd.isna(val):
         return "-"
-    rounded = int(round(float(val)))
-    sign = "+" if rounded > 0 else ""
-    return f"{sign}{rounded:,}".replace(",", ".")
+    sign = "+" if round(float(val)) > 0 else ""
+    return f"{sign}{fmt_int(val)}"
 
 
 def fmt_dec(val: float | None, digits: int = 2) -> str:
     if val is None or pd.isna(val):
         return "-"
     s = f"{float(val):,.{digits}f}"
-    return s.replace(",", "_").replace(".", ",").replace("_", ".")
+    return s.replace(",", "_").replace(".", ",").replace("_", ".").replace("-", "\u2212")
+
+
+def fmt_signed_dec(val: float | None, digits: int = 2) -> str:
+    if val is None or pd.isna(val):
+        return "-"
+    sign = "+" if float(val) > 0 else ""
+    return f"{sign}{fmt_dec(val, digits)}"
 
 
 def fmt_pct(val: float | None, digits: int = 2) -> str:
@@ -81,202 +104,47 @@ def fmt_pct(val: float | None, digits: int = 2) -> str:
     return f"{fmt_dec(val, digits)}%"
 
 
+def fmt_p(val: float | None) -> str:
+    """Nilai p dalam notasi ilmiah berformat Indonesia, misalnya 4,00 x 10^-14."""
+    if val is None or pd.isna(val):
+        return "-"
+    mantissa, exponent = f"{float(val):.2e}".split("e")
+    exp_txt = str(int(exponent)).replace("-", "\u2212")
+    return f"{mantissa.replace('.', ',')} \u00d7 10<sup>{exp_txt}</sup>"
+
+
+def fmt_date(val: date) -> str:
+    return f"{val.day} {MONTHS_ID[val.month - 1]} {val.year}"
+
+
 def inject_global_styles() -> None:
-    st.markdown(
-        """
-        <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    st.html(f"<style>{STYLE_CSS.read_text(encoding='utf-8')}</style>")
 
-        html, body, [class*="css"], .stApp {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
-            background-color: #EEF2F9;
-            color: #0F172A;
-            overflow-x: hidden;
-        }
 
-        [data-testid="stAppViewContainer"], .main {
-            overflow-x: hidden;
-            max-width: 100%;
-        }
+def card(key: str, stretch: bool = False):
+    """Kartu putih. Gayanya mengikuti class st-key-card-* di assets/style.css."""
+    return st.container(key=f"card-{key}", height="stretch" if stretch else "content")
 
-        [data-testid="stHeader"] {
-            background: transparent;
-            height: 2.2rem;
-        }
 
-        .block-container {
-            padding-top: 1.1rem !important;
-            padding-bottom: 2rem !important;
-            padding-left: 1.5rem !important;
-            padding-right: 1.5rem !important;
-            max-width: 1440px;
-        }
+def card_heading(title: str, sub: str = "") -> None:
+    sub_html = f'<p class="card-sub">{sub}</p>' if sub else ""
+    st.html(f'<h2 class="card-title">{title}</h2>{sub_html}')
 
-        /* Header Action Buttons matching Reference Image */
-        div[data-testid="stDownloadButton"] > button {
-            background-color: #E0E5FA !important;
-            color: #2B257A !important;
-            border: 1px solid #C7D0F5 !important;
-            border-radius: 8px !important;
-            min-height: 44px !important;
-            font-weight: 600 !important;
-            font-size: 0.9rem !important;
-            transition: background-color 0.15s ease, border-color 0.15s ease;
-        }
-        div[data-testid="stDownloadButton"] > button:hover {
-            background-color: #CFD7F6 !important;
-            border-color: #A5B4FC !important;
-            color: #1E1B5E !important;
-        }
 
-        div[data-testid="stButton"] > button[kind="primary"] {
-            background-color: #4F2D9F !important;
-            color: #FFFFFF !important;
-            border: 1px solid #4F2D9F !important;
-            border-radius: 8px !important;
-            min-height: 44px !important;
-            font-weight: 600 !important;
-            font-size: 0.9rem !important;
-        }
-        div[data-testid="stButton"] > button[kind="primary"]:hover {
-            background-color: #3E2082 !important;
-            border-color: #3E2082 !important;
-        }
+def show_chart(fig: go.Figure, key: str) -> None:
+    st.plotly_chart(fig, width="stretch", theme=None, config=PLOTLY_CONFIG, key=key)
 
-        /* Filter Controls */
-        div[data-testid="stSelectbox"] label,
-        div[data-testid="stDateInput"] label {
-            font-size: 0.76rem !important;
-            font-weight: 600 !important;
-            color: #475569 !important;
-            margin-bottom: 0.25rem !important;
-        }
 
-        div[data-testid="stSelectbox"] div[data-baseweb="select"] > div,
-        div[data-testid="stDateInput"] div[data-baseweb="input"] {
-            background-color: #FFFFFF !important;
-            border: 1px solid #CBD5E1 !important;
-            border-radius: 8px !important;
-            min-height: 44px !important;
-        }
-
-        div[data-testid="stSelectbox"] div[data-baseweb="select"] > div:focus-within,
-        div[data-testid="stDateInput"] div[data-baseweb="input"]:focus-within {
-            border-color: #183D8F !important;
-            box-shadow: 0 0 0 2px rgba(24, 61, 143, 0.2) !important;
-        }
-
-        div[data-testid="stPopover"] > button {
-            background-color: #FFFFFF !important;
-            color: #1E293B !important;
-            border: 1px solid #CBD5E1 !important;
-            border-radius: 8px !important;
-            min-height: 44px !important;
-            font-weight: 600 !important;
-            font-size: 0.875rem !important;
-            margin-top: 1.55rem !important;
-        }
-        div[data-testid="stPopover"] > button:hover {
-            border-color: #183D8F !important;
-            background-color: #F8FAFC !important;
-        }
-
-        /* Bordered chart cards */
-        div[data-testid="stVerticalBlockBorderWrapper"] {
-            background-color: #FFFFFF !important;
-            border: 1px solid #E2E8F0 !important;
-            border-radius: 12px !important;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
-            padding: 0.25rem 0.4rem !important;
-        }
-
-        /* Tabs styling */
-        div[data-testid="stTabs"] [data-baseweb="tab-list"] {
-            gap: 8px;
-            border-bottom: 1px solid #CBD5E1;
-            margin-top: 0.35rem;
-            margin-bottom: 0.85rem;
-        }
-        div[data-testid="stTabs"] button[data-baseweb="tab"] {
-            background: transparent;
-            color: #475569;
-            font-weight: 600;
-            font-size: 0.92rem;
-            padding: 0.55rem 0.95rem;
-            min-height: 44px;
-            border-radius: 8px 8px 0 0;
-        }
-        div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {
-            color: #183D8F !important;
-            background-color: #FFFFFF;
-            border-bottom: 3px solid #183D8F !important;
-        }
-
-        .card-header {
-            font-size: 0.96rem;
-            font-weight: 700;
-            color: #0F172A;
-            margin: 0 0 2px 0;
-            line-height: 1.3;
-        }
-        .card-sub {
-            font-size: 0.78rem;
-            color: #475569;
-            margin: 0 0 8px 0;
-            line-height: 1.35;
-        }
-        .insight-badge {
-            display: inline-block;
-            background: #EFF6FF;
-            color: #1E3A8A;
-            border: 1px solid #BFDBFE;
-            border-radius: 6px;
-            padding: 2px 8px;
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.02em;
-            margin-bottom: 6px;
-        }
-        .insight-title {
-            font-size: 1rem;
-            font-weight: 700;
-            color: #0F172A;
-            margin: 0 0 6px 0;
-        }
-        .insight-body {
-            font-size: 0.86rem;
-            color: #1E293B;
-            line-height: 1.5;
-            margin: 0 0 6px 0;
-        }
-        .insight-note {
-            font-size: 0.78rem;
-            color: #475569;
-            line-height: 1.45;
-            margin: 0;
-        }
-
-        @media (max-width: 768px) {
-            .block-container {
-                padding-left: 0.75rem !important;
-                padding-right: 0.75rem !important;
-            }
-            div[data-testid="stPopover"] > button {
-                margin-top: 0 !important;
-            }
-            div[data-testid="stTabs"] [data-baseweb="tab-list"] {
-                flex-wrap: wrap !important;
-                gap: 4px !important;
-            }
-            div[data-testid="stTabs"] button[data-baseweb="tab"] {
-                font-size: 0.82rem !important;
-                padding: 0.45rem 0.65rem !important;
-                white-space: normal !important;
-            }
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
+def html_table(headers: list[tuple[str, str]], rows: list[list[str]], label: str) -> None:
+    """Tabel HTML yang membungkus teks panjang. Isi sel harus sudah aman sebagai HTML."""
+    th = "".join(f'<th scope="col" class="{cls}">{name}</th>' for name, cls in headers)
+    body = "".join(
+        "<tr>" + "".join(f'<td class="{cls}">{cell}</td>' for cell, (_, cls) in zip(row, headers)) + "</tr>"
+        for row in rows
+    )
+    st.html(
+        f'<div class="table-wrap" tabindex="0" role="region" aria-label="{escape(label)}">'
+        f"<table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>"
     )
 
 
@@ -298,6 +166,20 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
         metrics = json.load(f)
 
     return df, cleaning_log, metrics
+
+
+FILTER_DEFAULTS = {
+    "f_segment": "Semua Segmen",
+    "f_edu": "Semua Pendidikan",
+    "f_child": "Semua Status Anak",
+    "f_age": "Semua Usia",
+    "f_marital": "Semua Status",
+}
+
+
+def count_active_filters() -> int:
+    active = sum(st.session_state[key] != default for key, default in FILTER_DEFAULTS.items())
+    return active + (tuple(st.session_state["f_date"]) != (MIN_DATE, MAX_DATE))
 
 
 def init_filter_state() -> None:
@@ -324,86 +206,79 @@ def reset_all_filters() -> None:
 
 
 def render_top_header(n_filtered: int, n_total: int, csv_bytes: bytes) -> None:
-    col_banner, col_dl, col_reset = st.columns([6.8, 1.6, 1.6], gap="small", vertical_alignment="center")
-
     if n_filtered == n_total:
-        subtitle = f"PT SANTAPAN NUSANTARA RETAIL · ANALISIS 4P & SEGMENTASI (n = {fmt_int(n_total)})"
+        subtitle = f"PT Santapan Nusantara Retail. Seluruh {fmt_int(n_total)} pelanggan ditampilkan."
     else:
-        subtitle = f"PT SANTAPAN NUSANTARA RETAIL · MENAMPILKAN {fmt_int(n_filtered)} DARI {fmt_int(n_total)} PELANGGAN"
+        subtitle = f"PT Santapan Nusantara Retail. Menampilkan {fmt_int(n_filtered)} dari {fmt_int(n_total)} pelanggan."
 
-    banner_html = f"""
-    <div style="
-        background: linear-gradient(95deg, #123278 0%, #1C4BA6 100%);
-        border-radius: 12px 12px 44px 12px;
-        padding: 13px 22px;
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        box-shadow: 0 3px 10px rgba(18, 50, 120, 0.16);
-        min-height: 66px;
-    ">
-        <div style="
-            width: 40px;
-            height: 40px;
-            border-radius: 10px;
-            background: #FFFFFF;
-            display: flex;
-            align-items: flex-end;
-            justify-content: center;
-            gap: 3.5px;
-            padding: 8px 7px;
-            box-sizing: border-box;
-            flex-shrink: 0;
-        " aria-hidden="true">
-            <span style="display:block; width:5px; height:10px; border-radius:1.5px; background:#123278;"></span>
-            <span style="display:block; width:5px; height:16px; border-radius:1.5px; background:#1C4BA6;"></span>
-            <span style="display:block; width:5px; height:22px; border-radius:1.5px; background:#0284C7;"></span>
-        </div>
-        <div style="min-width: 0;">
-            <div style="
-                color: #FFFFFF;
-                font-size: 20px;
-                font-weight: 800;
-                line-height: 1.2;
-                letter-spacing: -0.01em;
-            ">Dashboard Pemasaran Pelanggan</div>
-            <div style="
-                color: #DBEAFE;
-                font-size: 11px;
-                font-weight: 600;
-                letter-spacing: 0.04em;
-                margin-top: 3px;
-            ">{subtitle}</div>
-        </div>
-    </div>
-    """
-    with col_banner:
-        st.html(banner_html)
+    with st.container(key="topbar"):
+        col_brand, col_dl = st.columns([5, 1], vertical_alignment="center")
+        with col_brand:
+            st.html(
+                f"""
+                <div class="brand">
+                  <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+                  <div><h1>Dashboard Pemasaran Pelanggan</h1><p>{subtitle}</p></div>
+                </div>
+                """
+            )
+        with col_dl:
+            st.download_button(
+                label="Unduh CSV",
+                data=csv_bytes,
+                file_name="santapan_nusantara_terfilter.csv",
+                mime="text/csv",
+                width="stretch",
+                help="Unduh data pelanggan sesuai filter yang aktif",
+            )
 
-    with col_dl:
-        st.download_button(
-            label="Unduh CSV",
-            data=csv_bytes,
-            file_name="santapan_nusantara_terfilter.csv",
-            mime="text/csv",
-            width="stretch",
-            help="Unduh data pelanggan sesuai filter aktif saat ini",
-        )
 
-    with col_reset:
-        st.button(
-            label="Reset Filter",
-            type="primary",
-            on_click=reset_all_filters,
-            width="stretch",
-            help="Kembalikan seluruh filter ke kondisi awal (2.228 pelanggan)",
-        )
+def filter_label(value: str) -> str:
+    """Label filter sudah menyebut dimensinya, jadi opsi bawaan cukup ditulis Semua."""
+    return "Semua" if value.startswith("Semua ") else SEGMENT_SHORT.get(value, value)
+
+
+def render_filter_bar() -> None:
+    n_active = count_active_filters()
+    with st.container(key="filterbar"):
+        c_date, c_seg, c_edu, c_child, c_age, c_marital, c_reset = st.columns(7)
+        with c_date:
+            st.date_input(
+                "Periode pendaftaran",
+                min_value=MIN_DATE,
+                max_value=MAX_DATE,
+                format="DD/MM/YYYY",
+                key="f_date",
+            )
+        with c_seg:
+            st.selectbox(
+                "Segmen pelanggan",
+                ["Semua Segmen"] + SEGMENT_ORDER,
+                format_func=filter_label,
+                key="f_segment",
+            )
+        with c_edu:
+            st.selectbox("Tingkat pendidikan", ["Semua Pendidikan"] + EDU_ORDER, format_func=filter_label, key="f_edu")
+        with c_child:
+            st.selectbox("Status anak", ["Semua Status Anak", "Tidak Punya Anak", "Punya Anak"], format_func=filter_label, key="f_child")
+        with c_age:
+            st.selectbox("Kelompok usia (2014)", ["Semua Usia"] + AGE_ORDER, format_func=filter_label, key="f_age")
+        with c_marital:
+            st.selectbox("Status pernikahan", ["Semua Status"] + MARITAL_ORDER, format_func=filter_label, key="f_marital")
+        with c_reset:
+            st.button(
+                f"Reset filter ({n_active})" if n_active else "Reset filter",
+                on_click=reset_all_filters,
+                disabled=n_active == 0,
+                width="stretch",
+                key="reset_btn",
+            )
 
 
 def render_kpi_strip(df_f: pd.DataFrame, df_all: pd.DataFrame) -> None:
     n_cust = len(df_f)
     n_all = len(df_all)
-    cust_share = (n_cust / n_all * 100.0) if n_all else 0.0
+    is_filtered = n_cust < n_all
 
     total_spending = float(df_f["Total_Spending"].sum())
     all_spending = float(df_all["Total_Spending"].sum())
@@ -414,230 +289,181 @@ def render_kpi_strip(df_f: pd.DataFrame, df_all: pd.DataFrame) -> None:
     n_inc_asli = len(inc_asli)
     median_inc = float(inc_asli.median()) if n_inc_asli > 0 else None
     base_median_inc = float(df_all["Income_Asli"].dropna().median())
-    if median_inc is not None and n_cust < n_all and base_median_inc > 0:
-        diff_inc_pct = (median_inc - base_median_inc) / base_median_inc * 100.0
-        sign_inc = "+" if diff_inc_pct > 0 else ""
-        inc_sub = f"n = {fmt_int(n_inc_asli)} asli ({sign_inc}{fmt_dec(diff_inc_pct, 1)}% vs basis)"
-    else:
-        inc_sub = f"n = {fmt_int(n_inc_asli)} data asli"
 
     resp_count = int(df_f["Response"].sum())
     resp_rate = (resp_count / n_cust * 100.0) if n_cust > 0 else 0.0
-
     cost_u = n_cust * 3
     rev_u = resp_count * 11
     net_u = rev_u - cost_u
-    net_status = "Surplus" if net_u >= 0 else "Defisit"
+    need = math.ceil(cost_u / 11)
 
     total_purchases = int(df_f["Total_Purchases"].sum())
     aov = (total_spending / total_purchases) if total_purchases > 0 else 0.0
 
-    kpi_html = f"""
-    <style>
-        .kpi-strip {{
-            display: grid;
-            grid-template-columns: repeat(6, minmax(0, 1fr));
-            gap: 12px;
-            margin: 8px 0 10px 0;
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        }}
-        .kpi-box {{
-            border-radius: 10px;
-            padding: 13px 15px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            min-height: 98px;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
-            font-variant-numeric: tabular-nums;
-        }}
-        .kpi-label {{
-            font-size: 12px;
-            font-weight: 600;
-            line-height: 1.25;
-            margin-bottom: 4px;
-        }}
-        .kpi-val {{
-            font-size: 26px;
-            font-weight: 800;
-            line-height: 1.15;
-            letter-spacing: -0.02em;
-            margin: 2px 0 6px 0;
-        }}
-        .kpi-sub {{
-            font-size: 11px;
-            font-weight: 600;
-            line-height: 1.3;
-        }}
-        @media (max-width: 1100px) {{
-            .kpi-strip {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
-        }}
-        @media (max-width: 640px) {{
-            .kpi-strip {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
-            .kpi-val {{ font-size: 22px; }}
-        }}
-    </style>
-    <div class="kpi-strip">
-        <div class="kpi-box" style="background:#FFFFFF; border:1.5px solid #9366CC; color:#0F172A;">
-            <div class="kpi-label" style="color:#334155;">Total Belanja (2 Thn)</div>
-            <div class="kpi-val" style="color:#0F172A;">{fmt_int(total_spending)}</div>
-            <div class="kpi-sub" style="color:#15803D;">{fmt_dec(spend_share, 1)}% dari basis &middot; Median {fmt_int(median_spend)}</div>
+    if resp_count >= need:
+        lead_note = f"{fmt_int(resp_count)} dari {fmt_int(n_cust)} pelanggan merespons. Titik impas {fmt_int(need)} respons sudah terlewati."
+    else:
+        lead_note = f"{fmt_int(resp_count)} dari {fmt_int(n_cust)} pelanggan merespons. Titik impas {fmt_int(need)} respons, kurang {fmt_int(need - resp_count)}."
+    net_word = '<span class="good">Surplus</span>' if net_u >= 0 else '<span class="bad">Defisit</span>'
+
+    spend_note = f"Median {fmt_int(median_spend)} per pelanggan"
+    cust_note = "Seluruh basis analitik"
+    inc_note = f"Dari {fmt_int(n_inc_asli)} data pendapatan asli"
+    if is_filtered:
+        spend_note = f"{fmt_pct(spend_share, 1)} dari basis, median {fmt_int(median_spend)}"
+        cust_note = f"{fmt_pct(n_cust / n_all * 100.0, 1)} dari {fmt_int(n_all)} pelanggan"
+        if median_inc is not None and base_median_inc > 0:
+            diff = (median_inc - base_median_inc) / base_median_inc * 100.0
+            inc_note = f"{fmt_signed_dec(diff, 1)}% dibanding basis, n = {fmt_int(n_inc_asli)}"
+
+    scale_max = min(100.0, max(40.0, resp_rate * 1.15))
+    st.html(
+        f"""
+        <div class="kpis">
+          <div class="kpi-panel kpi-lead">
+            <div>
+              <div class="kpi-label">Respons kampanye terakhir</div>
+              <div class="kpi-value">{fmt_pct(resp_rate, 2)}</div>
+              <div class="meter">
+                <div class="meter-fill" style="width:{resp_rate / scale_max * 100:.2f}%"></div>
+                <div class="meter-mark" style="left:{BREAKEVEN_RATE / scale_max * 100:.2f}%"><span>Impas {fmt_pct(BREAKEVEN_RATE, 2)}</span></div>
+              </div>
+              <div class="kpi-note">{lead_note}</div>
+            </div>
+            <div>
+              <div class="kpi-label">Selisih bersih kampanye</div>
+              <div class="kpi-value">{fmt_signed_int(net_u)}</div>
+              <div class="kpi-note">{net_word}. Biaya {fmt_int(cost_u)}, hasil {fmt_int(rev_u)} unit.</div>
+            </div>
+          </div>
+          <div class="kpi-panel kpi-grid">
+            <div>
+              <div class="kpi-label">Total belanja (2 tahun)</div>
+              <div class="kpi-value">{fmt_int(total_spending)}</div>
+              <div class="kpi-note">{spend_note}</div>
+            </div>
+            <div>
+              <div class="kpi-label">Pelanggan analitik</div>
+              <div class="kpi-value">{fmt_int(n_cust)}</div>
+              <div class="kpi-note">{cust_note}</div>
+            </div>
+            <div>
+              <div class="kpi-label">Median pendapatan</div>
+              <div class="kpi-value">{fmt_int(median_inc)}</div>
+              <div class="kpi-note">{inc_note}</div>
+            </div>
+            <div>
+              <div class="kpi-label">Nilai order rata-rata (AOV)</div>
+              <div class="kpi-value">{fmt_dec(aov, 2)}</div>
+              <div class="kpi-note">{fmt_int(total_purchases)} transaksi di 3 kanal</div>
+            </div>
+          </div>
         </div>
-        <div class="kpi-box" style="background:linear-gradient(135deg, #0A4D96 0%, #0E66C2 100%); color:#FFFFFF;">
-            <div class="kpi-label" style="color:#E0F2FE;">Pelanggan Analitik</div>
-            <div class="kpi-val">{fmt_int(n_cust)}</div>
-            <div class="kpi-sub" style="color:#E0F2FE;">{fmt_dec(cust_share, 1)}% dari {fmt_int(n_all)} total</div>
-        </div>
-        <div class="kpi-box" style="background:linear-gradient(135deg, #036094 0%, #0273B2 100%); color:#FFFFFF;">
-            <div class="kpi-label" style="color:#E0F2FE;">Median Pendapatan</div>
-            <div class="kpi-val">{fmt_int(median_inc)}</div>
-            <div class="kpi-sub" style="color:#E0F2FE;">{inc_sub}</div>
-        </div>
-        <div class="kpi-box" style="background:linear-gradient(135deg, #047857 0%, #05855E 100%); color:#FFFFFF;">
-            <div class="kpi-label" style="color:#DCFCE7;">Respons Kampanye</div>
-            <div class="kpi-val">{fmt_pct(resp_rate, 2)}</div>
-            <div class="kpi-sub" style="color:#DCFCE7;">{fmt_int(resp_count)} penerima (Impas 27,27%)</div>
-        </div>
-        <div class="kpi-box" style="background:linear-gradient(135deg, #BE123C 0%, #D12F56 100%); color:#FFFFFF;">
-            <div class="kpi-label" style="color:#FFE4E6;">Selisih Bersih Kampanye</div>
-            <div class="kpi-val">{fmt_signed_int(net_u)}</div>
-            <div class="kpi-sub" style="color:#FFE4E6;">{net_status} &middot; Biaya {fmt_int(cost_u)} vs Hasil {fmt_int(rev_u)}</div>
-        </div>
-        <div class="kpi-box" style="background:linear-gradient(135deg, #6D28D9 0%, #7E3AF2 100%); color:#FFFFFF;">
-            <div class="kpi-label" style="color:#EDE9FE;">Nilai Order (AOV)</div>
-            <div class="kpi-val">{fmt_dec(aov, 2)}</div>
-            <div class="kpi-sub" style="color:#EDE9FE;">{fmt_int(total_purchases)} transaksi (3 kanal)</div>
-        </div>
-    </div>
-    """
-    st.html(kpi_html)
+        """
+    )
 
 
-def render_funnel_svg(n_cust: int, n_any_cmp: int, n_resp: int) -> None:
+def render_funnel(n_cust: int, n_any_cmp: int, n_resp: int) -> None:
     any_rate = (n_any_cmp / n_cust * 100.0) if n_cust > 0 else 0.0
     last_from_any = (n_resp / n_any_cmp * 100.0) if n_any_cmp > 0 else 0.0
     overall_rate = (n_resp / n_cust * 100.0) if n_cust > 0 else 0.0
 
-    funnel_doc = f"""<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8" />
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-  html, body {{
-    margin: 0;
-    padding: 0;
-    background: transparent;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    overflow: hidden;
-  }}
-  .wrap {{
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }}
-  svg {{
-    width: 100%;
-    max-width: 380px;
-    height: auto;
-    display: block;
-  }}
-  .caption {{
-    font-size: 12px;
-    color: #475569;
-    margin-top: 4px;
-    text-align: center;
-    line-height: 1.35;
-  }}
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <svg viewBox="0 0 390 268" role="img" aria-label="Funnel konversi kampanye pelanggan">
-      <!-- Tier 1: Pelanggan Analitik -->
-      <polygon points="18,10 182,10 164,70 36,70" fill="#4F5BD5"/>
-      <polygon points="36,70 164,70 152,82 48,82" fill="#2B368C"/>
-      <text x="100" y="47" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="800">{fmt_int(n_cust)}</text>
+    def stage(name: str, value: int, width: float) -> str:
+        return (
+            f'<li><div class="funnel-head"><span>{name}</span><strong>{fmt_int(value)}</strong></div>'
+            f'<div class="funnel-bar" aria-hidden="true"><i style="width:{width:.2f}%"></i></div></li>'
+        )
 
-      <!-- Connector 1 -->
-      <line x1="173" y1="40" x2="232" y2="40" stroke="#4F5BD5" stroke-width="1.8"/>
-      <circle cx="235" cy="40" r="3.5" fill="#FFFFFF" stroke="#4F5BD5" stroke-width="2"/>
-      <text x="245" y="44" fill="#1E293B" font-size="12.5" font-weight="600">Pelanggan Analitik</text>
-
-      <!-- Conversion 1->2 -->
-      <text x="195" y="88" text-anchor="middle" fill="#1E40AF" font-size="13" font-weight="800">{fmt_dec(any_rate, 1)}%</text>
-
-      <!-- Tier 2: Pernah Terima Kampanye -->
-      <polygon points="40,94 160,94 144,154 56,154" fill="#0B63B8"/>
-      <polygon points="56,154 144,154 134,166 66,166" fill="#063B70"/>
-      <text x="100" y="131" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="800">{fmt_int(n_any_cmp)}</text>
-
-      <!-- Connector 2 -->
-      <line x1="152" y1="124" x2="232" y2="124" stroke="#0B63B8" stroke-width="1.8"/>
-      <circle cx="235" cy="124" r="3.5" fill="#FFFFFF" stroke="#0B63B8" stroke-width="2"/>
-      <text x="245" y="121" fill="#1E293B" font-size="12.5" font-weight="600">Pernah Terima</text>
-      <text x="245" y="137" fill="#1E293B" font-size="12.5" font-weight="600">Kampanye</text>
-
-      <!-- Conversion 2->3 -->
-      <text x="195" y="172" text-anchor="middle" fill="#0369A1" font-size="13" font-weight="800">{fmt_dec(last_from_any, 1)}%</text>
-
-      <!-- Tier 3: Respons Kampanye Terakhir + Arrow Base -->
-      <polygon points="58,178 142,178 130,232 70,232" fill="#0284C7"/>
-      <polygon points="58,232 142,232 100,260" fill="#0369A1"/>
-      <text x="100" y="213" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="800">{fmt_int(n_resp)}</text>
-
-      <!-- Connector 3 -->
-      <line x1="136" y1="205" x2="232" y2="205" stroke="#0284C7" stroke-width="1.8"/>
-      <circle cx="235" cy="205" r="3.5" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
-      <text x="245" y="202" fill="#1E293B" font-size="12.5" font-weight="600">Respons Kampanye</text>
-      <text x="245" y="218" fill="#1E293B" font-size="12.5" font-weight="600">Terakhir</text>
-    </svg>
-    <div class="caption">
-      Konversi keseluruhan ke kampanye terakhir: <strong style="color:#0F172A;">{fmt_pct(overall_rate, 2)}</strong> (ambang impas 27,27%).
-    </div>
-  </div>
-</body>
-</html>"""
-    components.html(funnel_doc, height=295, scrolling=False)
+    st.html(
+        '<ol class="funnel">'
+        + stage("Pelanggan analitik", n_cust, 100.0)
+        + f'<li class="funnel-step"><b>{fmt_pct(any_rate, 1)}</b> pernah menerima kampanye</li>'
+        + stage("Pernah menerima kampanye", n_any_cmp, any_rate)
+        + f'<li class="funnel-step"><b>{fmt_pct(last_from_any, 1)}</b> di antaranya merespons kampanye terakhir</li>'
+        + stage("Merespons kampanye terakhir", n_resp, overall_rate)
+        + "</ol>"
+    )
 
 
-def apply_base_plotly_layout(fig: go.Figure, height: int = 290, margin_t: int = 38) -> go.Figure:
+def apply_base_plotly_layout(fig: go.Figure, height: int = 290, margin_t: int = 30) -> go.Figure:
     fig.update_layout(
         height=height,
-        margin=dict(l=56, r=44, t=margin_t, b=46),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family="Plus Jakarta Sans, Segoe UI, sans-serif", size=11.5, color="#334155"),
-        hovermode="x unified",
+        margin=dict(l=4, r=8, t=margin_t, b=8),
+        paper_bgcolor=SURFACE,
+        plot_bgcolor=SURFACE,
+        separators=",.",
+        font=dict(family="Plus Jakarta Sans, Segoe UI, sans-serif", size=13, color=INK),
+        barcornerradius=4,
+        hovermode="closest",
+        hoverlabel=dict(
+            bgcolor=SURFACE,
+            bordercolor=LINE,
+            align="left",
+            font=dict(family="Plus Jakarta Sans, Segoe UI, sans-serif", size=13, color=INK),
+        ),
         legend=dict(
             orientation="h",
             yanchor="bottom",
-            y=1.04,
+            y=1.0,
             xanchor="left",
             x=0.0,
-            bgcolor="rgba(255,255,255,0)",
-            font=dict(size=11, color="#1E293B"),
+            itemsizing="constant",
+            font=dict(size=13, color=INK),
         ),
     )
     fig.update_xaxes(
         showgrid=False,
-        linecolor="#CBD5E1",
-        tickfont=dict(size=10.5, color="#475569"),
+        zeroline=False,
+        linecolor=LINE,
+        tickfont=dict(size=12, color=MUTED),
+        title_font=dict(size=12.5, color=MUTED),
         automargin=True,
         title_standoff=10,
     )
     fig.update_yaxes(
-        gridcolor="#E2E8F0",
+        gridcolor="#E9EEF6",
         zeroline=False,
-        tickfont=dict(size=10.5, color="#475569"),
+        tickfont=dict(size=12, color=MUTED),
+        title_font=dict(size=12.5, color=MUTED),
         automargin=True,
         title_standoff=10,
     )
     return fig
 
 
-def chart_cohort_trend(df_f: pd.DataFrame) -> go.Figure:
+def style_label_bars(fig: go.Figure) -> None:
+    """Batang horizontal dengan label langsung: sumbu nilai disembunyikan."""
+    fig.update_xaxes(showticklabels=False, showline=False, fixedrange=True)
+    fig.update_yaxes(
+        autorange="reversed",
+        showgrid=False,
+        ticks="",
+        ticksuffix="  ",
+        tickfont=dict(size=13, color=INK),
+        fixedrange=True,
+    )
+    fig.update_traces(textposition="outside", cliponaxis=False, textfont=dict(size=13, color=INK), selector=dict(type="bar"))
+
+
+def panel_title(fig: go.Figure, text: str, xref: str, yref: str = "paper", y: float = 1.0, x: float = 0.0) -> None:
+    fig.add_annotation(
+        text=text, xref=xref, yref=yref, x=x, y=y, xanchor="left", yanchor="bottom",
+        yshift=6, align="left", showarrow=False, font=dict(size=12.5, color=MUTED),
+    )
+
+
+def add_breakeven(fig: go.Figure, xref: str = "x", yref: str = "paper") -> None:
+    fig.add_shape(
+        type="line", xref=xref, yref=yref, x0=BREAKEVEN_RATE, x1=BREAKEVEN_RATE, y0=0, y1=1,
+        line=dict(color=MUTED, width=1.5, dash="6px,4px"), layer="above",
+    )
+    fig.add_annotation(
+        text=f"Impas {fmt_pct(BREAKEVEN_RATE, 2)}", xref=xref, yref=yref, x=BREAKEVEN_RATE, y=1.0,
+        xanchor="center", yanchor="bottom", yshift=6, showarrow=False, font=dict(size=12.5, color=INK),
+    )
+
+
+def chart_cohort_trend(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
     monthly = (
         df_f.dropna(subset=["Dt_Customer_dt"])
         .groupby("YM", as_index=False)
@@ -647,73 +473,76 @@ def chart_cohort_trend(df_f: pd.DataFrame) -> go.Figure:
             respons=("Response", "sum"),
         )
         .sort_values("YM")
+        .reset_index(drop=True)
     )
     monthly["resp_pct"] = np.where(monthly["pelanggan"] > 0, monthly["respons"] / monthly["pelanggan"] * 100.0, 0.0)
-    monthly["label"] = pd.to_datetime(monthly["YM"] + "-01").dt.strftime("%b %y")
+    ts = pd.to_datetime(monthly["YM"] + "-01")
+    monthly["label"] = [f"{MONTHS_ID[t.month - 1]} {t.year}" for t in ts]
 
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.17, row_heights=[0.5, 0.5])
     fig.add_trace(
-        go.Scatter(
-            x=monthly["label"],
+        go.Bar(
+            x=ts,
             y=monthly["belanja"],
-            name="Total Belanja Kohort",
-            mode="lines+markers",
-            line=dict(color="#E86A33", width=2.2),
-            marker=dict(size=5.5, color="#E86A33"),
-            fill="tozeroy",
-            fillcolor="rgba(232, 106, 51, 0.13)",
-            customdata=monthly["pelanggan"],
-            hovertemplate="<b>%{x}</b><br>Belanja: %{y:,.0f}<br>Pelanggan baru: %{customdata}<extra></extra>",
+            marker_color=SOFT,
+            customdata=np.stack([monthly["label"], monthly["pelanggan"]], axis=-1),
+            hovertemplate="<b>Daftar %{customdata[0]}</b><br>Belanja: %{y:,.0f}<br>Pelanggan baru: %{customdata[1]}<extra></extra>",
         ),
-        secondary_y=False,
+        row=1,
+        col=1,
     )
     fig.add_trace(
         go.Scatter(
-            x=monthly["label"],
+            x=ts,
             y=monthly["resp_pct"],
-            name="Tingkat Respons (%)",
             mode="lines+markers",
-            line=dict(color="#0E9F6E", width=2.2),
-            marker=dict(size=5.5, color="#0E9F6E"),
-            fill="tozeroy",
-            fillcolor="rgba(14, 159, 110, 0.12)",
-            customdata=monthly["respons"],
-            hovertemplate="<b>%{x}</b><br>Respons: %{y:.2f}% (%{customdata} orang)<extra></extra>",
+            cliponaxis=False,
+            line=dict(color=ACCENT, width=2),
+            marker=dict(size=8, color=ACCENT, line=dict(color=SURFACE, width=1.5)),
+            customdata=np.stack([monthly["label"], monthly["respons"], monthly["pelanggan"]], axis=-1),
+            hovertemplate="<b>Daftar %{customdata[0]}</b><br>Respons: %{y:.2f}%<br>%{customdata[1]} dari %{customdata[2]} pelanggan<extra></extra>",
         ),
-        secondary_y=True,
+        row=2,
+        col=1,
     )
 
+    summary = "Setiap bulan mengelompokkan pelanggan menurut tanggal daftar."
     if len(monthly) >= 3:
         x_idx = np.arange(len(monthly), dtype=float)
         slope, intercept = np.polyfit(x_idx, monthly["resp_pct"].to_numpy(dtype=float), 1)
         fig.add_trace(
-            go.Scatter(
-                x=monthly["label"],
-                y=slope * x_idx + intercept,
-                name="Tren Respons",
-                mode="lines",
-                line=dict(color="#047857", width=1.4, dash="dot"),
-                hoverinfo="skip",
-            ),
-            secondary_y=True,
+            go.Scatter(x=ts, y=slope * x_idx + intercept, mode="lines", line=dict(color=MUTED, width=1.5, dash="6px,4px"), hoverinfo="skip"),
+            row=2,
+            col=1,
         )
+        if slope < 0:
+            summary = "Pelanggan yang mendaftar lebih awal cenderung lebih responsif. Garis putus-putus adalah tren linear."
+        else:
+            summary = "Pelanggan yang mendaftar belakangan cenderung lebih responsif. Garis putus-putus adalah tren linear."
 
-    apply_base_plotly_layout(fig, height=295, margin_t=42)
-    fig.update_xaxes(nticks=12, tickangle=-30, automargin=True)
-    fig.update_yaxes(title_text="Belanja", secondary_y=False, title_font=dict(size=11, color="#C2410C"), automargin=True, title_standoff=10)
-    fig.update_yaxes(
-        title_text="Respons (%)",
-        secondary_y=True,
-        showgrid=False,
-        rangemode="tozero",
-        title_font=dict(size=11, color="#047857"),
-        automargin=True,
-        title_standoff=10,
-    )
-    return fig
+    apply_base_plotly_layout(fig, height=360, margin_t=26)
+    fig.update_layout(showlegend=False, bargap=0.35)
+    step = max(1, math.ceil(len(ts) / 4))
+    ticks = list(range(0, len(ts), step))
+    fig.update_xaxes(tickvals=[ts[i] for i in ticks], ticktext=[monthly["label"][i] for i in ticks], tickangle=0, fixedrange=True)
+    fig.update_yaxes(tickformat=",.0f", rangemode="tozero", nticks=6, fixedrange=True, row=1, col=1)
+    fig.update_yaxes(ticksuffix="%", rangemode="tozero", nticks=4, fixedrange=True, row=2, col=1)
+    panel_title(fig, "Total belanja per kohort", xref="paper", yref="y domain")
+    panel_title(fig, "Tingkat respons kampanye terakhir", xref="paper", yref="y2 domain")
+
+    small = monthly[monthly["pelanggan"] < 10]
+    if len(small) > 1:
+        summary += f" {len(small)} dari {len(monthly)} bulan berisi kurang dari 10 pelanggan, jadi persentasenya mudah berayun."
+    elif len(small) == 1 and len(monthly) >= 3 and small.index[0] == 0:
+        first = small.iloc[0]
+        fig.add_annotation(
+            text=f"{first['label']} hanya {int(first['pelanggan'])} pelanggan", x=ts[0], y=first["resp_pct"], xref="x2", yref="y2",
+            xanchor="left", yanchor="middle", xshift=9, showarrow=False, font=dict(size=12, color=MUTED), bgcolor=SURFACE,
+        )
+    return fig, summary
 
 
-def chart_product_pareto(df_f: pd.DataFrame) -> tuple[go.Figure, float]:
+def chart_product_pareto(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
     cat_map = [
         ("Wines", "MntWines"),
         ("Meat", "MntMeatProducts"),
@@ -725,162 +554,129 @@ def chart_product_pareto(df_f: pd.DataFrame) -> tuple[go.Figure, float]:
     rows = [{"kategori": label, "total": float(df_f[col].sum())} for label, col in cat_map]
     pdf = pd.DataFrame(rows).sort_values("total", ascending=False).reset_index(drop=True)
     grand = pdf["total"].sum()
-    pdf["pct"] = np.where(grand > 0, pdf["total"] / grand * 100.0, 0.0)
+    pdf["pct"] = pdf["total"] / grand * 100.0 if grand > 0 else 0.0
     pdf["cum_pct"] = pdf["pct"].cumsum()
-    top2_share = float(pdf.head(2)["pct"].sum()) if len(pdf) >= 2 else 0.0
+    top2 = pdf.head(2)
+    summary = f"{top2['kategori'][0]} dan {top2['kategori'][1]} menyumbang {fmt_pct(top2['pct'].sum(), 1)} dari total belanja."
 
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(
+    fig = go.Figure(
         go.Bar(
-            x=pdf["kategori"],
-            y=pdf["total"],
-            name="Total Belanja",
-            marker_color="#C084DC",
-            hovertemplate="<b>%{x}</b><br>Belanja: %{y:,.0f}<extra></extra>",
-        ),
-        secondary_y=False,
+            y=pdf["kategori"],
+            x=pdf["pct"],
+            orientation="h",
+            width=0.5,
+            marker_color=[ACCENT if i < 2 else SOFT for i in range(len(pdf))],
+            text=[fmt_pct(v, 1) for v in pdf["pct"]],
+            customdata=np.stack([pdf["total"], pdf["cum_pct"]], axis=-1),
+            hovertemplate="<b>%{y}</b><br>Belanja: %{customdata[0]:,.0f}<br>Pangsa: %{x:.1f}%<br>Kumulatif: %{customdata[1]:.1f}%<extra></extra>",
+        )
     )
-    fig.add_trace(
-        go.Scatter(
-            x=pdf["kategori"],
-            y=pdf["cum_pct"],
-            name="Kumulatif (%)",
-            mode="lines+markers",
-            line=dict(color="#1D4ED8", width=2.2),
-            marker=dict(size=6, color="#1D4ED8"),
-            hovertemplate="<b>%{x}</b><br>Pangsa kumulatif: %{y:.1f}%<extra></extra>",
-        ),
-        secondary_y=True,
-    )
-    apply_base_plotly_layout(fig, height=265, margin_t=38)
-    fig.update_yaxes(title_text="Belanja", secondary_y=False, rangemode="tozero")
-    fig.update_yaxes(
-        title_text="Kumulatif (%)",
-        secondary_y=True,
-        showgrid=False,
-        range=[0, 108],
-    )
-    return fig, top2_share
+    apply_base_plotly_layout(fig, height=340)
+    style_label_bars(fig)
+    max_pct = float(pdf["pct"].max()) or 1.0
+    fig.update_xaxes(range=[0, max_pct * 1.75])
+    panel_title(fig, "Pangsa belanja", xref="x domain")
+    fig.add_annotation(text="Kumulatif", xref="paper", yref="paper", x=1, y=1, xanchor="right", yanchor="bottom", yshift=6, showarrow=False, font=dict(size=12.5, color=MUTED))
+    for _, row in pdf.iterrows():
+        fig.add_annotation(text=fmt_pct(row["cum_pct"], 1), xref="paper", x=1, y=row["kategori"], xanchor="right", showarrow=False, font=dict(size=13, color=MUTED))
+    return fig, summary
 
 
-def chart_campaign_combo(df_f: pd.DataFrame) -> go.Figure:
+def chart_campaign_rates(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
     cmp_cols = [
-        ("Cmp 1", "AcceptedCmp1"),
-        ("Cmp 2", "AcceptedCmp2"),
-        ("Cmp 3", "AcceptedCmp3"),
-        ("Cmp 4", "AcceptedCmp4"),
-        ("Cmp 5", "AcceptedCmp5"),
+        ("Kampanye 1", "AcceptedCmp1"),
+        ("Kampanye 2", "AcceptedCmp2"),
+        ("Kampanye 3", "AcceptedCmp3"),
+        ("Kampanye 4", "AcceptedCmp4"),
+        ("Kampanye 5", "AcceptedCmp5"),
         ("Terakhir", "Response"),
     ]
     n_cust = len(df_f)
-    rows = []
-    for label, col in cmp_cols:
-        cnt = int(df_f[col].sum())
-        rate = (cnt / n_cust * 100.0) if n_cust > 0 else 0.0
-        rows.append({"kampanye": label, "penerima": cnt, "rate": rate})
-    cdf = pd.DataFrame(rows)
+    cdf = pd.DataFrame([{"kampanye": label, "penerima": int(df_f[col].sum())} for label, col in cmp_cols])
+    cdf["rate"] = cdf["penerima"] / n_cust * 100.0 if n_cust > 0 else 0.0
 
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(
+    above = cdf.loc[cdf["rate"] >= BREAKEVEN_RATE, "kampanye"].tolist()
+    if above:
+        summary = f"{len(above)} dari 6 kampanye mencapai ambang impas: {', '.join(above)}."
+    else:
+        best = cdf.loc[cdf["rate"].idxmax()]
+        name = "kampanye terakhir" if best["kampanye"] == "Terakhir" else best["kampanye"]
+        summary = f"Belum ada yang mencapai impas. Tertinggi {name}, {fmt_pct(best['rate'], 1)}."
+
+    fig = go.Figure(
         go.Bar(
-            x=cdf["kampanye"],
-            y=cdf["penerima"],
-            name="Jumlah Penerima",
-            marker_color="#0B63B8",
-            hovertemplate="<b>%{x}</b><br>Penerima: %{y:,.0f} pelanggan<extra></extra>",
-        ),
-        secondary_y=False,
+            y=cdf["kampanye"],
+            x=cdf["rate"],
+            orientation="h",
+            width=0.5,
+            marker_color=[ACCENT if label == "Terakhir" or r >= BREAKEVEN_RATE else SOFT for label, r in zip(cdf["kampanye"], cdf["rate"])],
+            text=[fmt_pct(v, 1) for v in cdf["rate"]],
+            customdata=cdf["penerima"],
+            hovertemplate="<b>%{y}</b><br>Respons: %{x:.2f}%<br>Penerima: %{customdata:,.0f} pelanggan<extra></extra>",
+        )
     )
-    fig.add_trace(
-        go.Scatter(
-            x=cdf["kampanye"],
-            y=cdf["rate"],
-            name="Respons (%)",
-            mode="lines+markers",
-            line=dict(color="#E05A70", width=2.3),
-            marker=dict(size=6, color="#E05A70"),
-            hovertemplate="<b>%{x}</b><br>Respons: %{y:.2f}%<extra></extra>",
-        ),
-        secondary_y=True,
-    )
-    fig.add_hline(
-        y=BREAKEVEN_RATE,
-        secondary_y=True,
-        line_dash="dash",
-        line_color="#D97706",
-        line_width=1.6,
-    )
-    fig.add_annotation(
-        x=0.01,
-        xref="paper",
-        y=BREAKEVEN_RATE,
-        yref="y2",
-        text="Impas 27,27%",
-        showarrow=False,
-        xanchor="left",
-        yanchor="bottom",
-        yshift=3,
-        font=dict(size=10.5, color="#B45309"),
-        bgcolor="rgba(255,255,255,0.85)",
-    )
-    apply_base_plotly_layout(fig, height=265, margin_t=38)
-    max_rate = max(34.0, float(cdf["rate"].max()) * 1.18) if len(cdf) else 34.0
-    fig.update_yaxes(title_text="Penerima", secondary_y=False, rangemode="tozero")
-    fig.update_yaxes(
-        title_text="Respons (%)",
-        secondary_y=True,
-        showgrid=False,
-        range=[0, max_rate],
-    )
-    return fig
+    apply_base_plotly_layout(fig, height=340)
+    style_label_bars(fig)
+    fig.update_xaxes(range=[0, max(34.0, float(cdf["rate"].max()) * 1.3)])
+    add_breakeven(fig)
+    return fig, summary
 
 
-def chart_segment_combo(df_f: pd.DataFrame) -> go.Figure:
+def chart_segment_share(df_f: pd.DataFrame) -> tuple[go.Figure, str]:
+    total = float(df_f["Total_Spending"].sum())
     rows = []
     for seg in SEGMENT_ORDER:
         sub = df_f[df_f["Segment"] == seg]
         if len(sub) == 0:
             continue
+        spend = float(sub["Total_Spending"].sum())
         rows.append(
             {
                 "segmen": SEGMENT_SHORT[seg],
-                "belanja": float(sub["Total_Spending"].sum()),
+                "belanja": spend,
+                "pangsa": spend / total * 100.0 if total else 0.0,
                 "resp_pct": float(sub["Response"].mean() * 100.0),
                 "pelanggan": len(sub),
             }
         )
     sdf = pd.DataFrame(rows)
+    above = sdf.loc[sdf["resp_pct"] >= BREAKEVEN_RATE, "segmen"].tolist()
+    if len(above) == len(sdf):
+        summary = "Semua segmen yang ditampilkan melewati ambang impas."
+    elif above:
+        summary = f"Hanya {' dan '.join(above)} yang melewati ambang impas." if len(above) < 3 else f"{len(above)} segmen melewati ambang impas."
+    else:
+        summary = "Belum ada segmen yang mencapai ambang impas."
 
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    if len(sdf) > 0:
-        fig.add_trace(
-            go.Bar(
-                x=sdf["segmen"],
-                y=sdf["belanja"],
-                name="Total Belanja",
-                marker_color="#1FB6CE",
-                customdata=sdf["pelanggan"],
-                hovertemplate="<b>%{x}</b><br>Belanja: %{y:,.0f}<br>Pelanggan: %{customdata}<extra></extra>",
-            ),
-            secondary_y=False,
-        )
-        fig.add_trace(
-            go.Scatter(
-                x=sdf["segmen"],
-                y=sdf["resp_pct"],
-                name="Respons Terakhir (%)",
-                mode="lines+markers",
-                line=dict(color="#6D28D9", width=2.3),
-                marker=dict(size=6.5, color="#6D28D9"),
-                hovertemplate="<b>%{x}</b><br>Respons terakhir: %{y:.2f}%<extra></extra>",
-            ),
-            secondary_y=True,
-        )
-    apply_base_plotly_layout(fig, height=265, margin_t=38)
-    max_r = max(36.0, float(sdf["resp_pct"].max()) * 1.2) if len(sdf) > 0 else 36.0
-    fig.update_yaxes(title_text="Belanja", secondary_y=False, rangemode="tozero")
-    fig.update_yaxes(title_text="Respons (%)", secondary_y=True, showgrid=False, range=[0, max_r])
-    return fig
+    colors = [ACCENT if r >= BREAKEVEN_RATE else SOFT for r in sdf["resp_pct"]]
+    fig = make_subplots(rows=2, cols=1, vertical_spacing=0.2)
+    fig.add_trace(
+        go.Bar(
+            y=sdf["segmen"], x=sdf["pangsa"], orientation="h", width=0.62, marker_color=colors,
+            text=[fmt_pct(v, 1) for v in sdf["pangsa"]],
+            customdata=np.stack([sdf["belanja"], sdf["pelanggan"]], axis=-1),
+            hovertemplate="<b>%{y}</b><br>Belanja: %{customdata[0]:,.0f}<br>Pangsa: %{x:.1f}%<br>Pelanggan: %{customdata[1]:,.0f}<extra></extra>",
+        ),
+        row=1, col=1,
+    )
+    fig.add_trace(
+        go.Bar(
+            y=sdf["segmen"], x=sdf["resp_pct"], orientation="h", width=0.62, marker_color=colors,
+            text=[fmt_pct(v, 1) for v in sdf["resp_pct"]],
+            customdata=sdf["pelanggan"],
+            hovertemplate="<b>%{y}</b><br>Respons terakhir: %{x:.2f}%<br>Pelanggan: %{customdata:,.0f}<extra></extra>",
+        ),
+        row=2, col=1,
+    )
+    apply_base_plotly_layout(fig, height=340)
+    fig.update_layout(showlegend=False)
+    style_label_bars(fig)
+    fig.update_xaxes(range=[0, float(sdf["pangsa"].max()) * 1.22 or 1.0], row=1, col=1)
+    fig.update_xaxes(range=[0, max(38.0, float(sdf["resp_pct"].max()) * 1.22)], row=2, col=1)
+    panel_title(fig, "Pangsa belanja", xref="x domain", yref="y domain")
+    panel_title(fig, "Respons", xref="x2 domain", yref="y2 domain")
+    add_breakeven(fig, xref="x2", yref="y2 domain")
+    return fig, summary
 
 
 def chart_people_children_edu(df_f: pd.DataFrame) -> go.Figure:
@@ -889,7 +685,7 @@ def chart_people_children_edu(df_f: pd.DataFrame) -> go.Figure:
         .agg(median_spend=("Total_Spending", "median"), n=("Customer_Key", "count"))
     )
     fig = go.Figure()
-    for status, color in [("Tidak Punya Anak", "#183D8F"), ("Punya Anak", "#0EA5E9")]:
+    for status, color in CHILD_COLORS.items():
         sub = grp[grp["Has_Children"] == status].copy()
         sub["Education"] = pd.Categorical(sub["Education"], categories=EDU_ORDER, ordered=True)
         sub = sub.sort_values("Education")
@@ -897,51 +693,52 @@ def chart_people_children_edu(df_f: pd.DataFrame) -> go.Figure:
             continue
         fig.add_trace(
             go.Bar(
-                x=sub["Education"].astype(str),
-                y=sub["median_spend"],
+                y=sub["Education"].astype(str),
+                x=sub["median_spend"],
+                orientation="h",
                 name=status,
-                marker_color=color,
+                marker=dict(color=color, line=dict(color=SURFACE, width=2)),
+                text=[fmt_int(v) for v in sub["median_spend"]],
                 customdata=sub["n"],
-                hovertemplate="<b>%{x}</b> (" + status + ")<br>Median belanja: %{y:,.0f}<br>n = %{customdata}<extra></extra>",
+                hovertemplate="<b>%{y}</b>, " + status.lower() + "<br>Median belanja: %{x:,.0f}<br>n = %{customdata:,.0f}<extra></extra>",
             )
         )
-    fig.update_layout(barmode="group", hovermode="x unified")
-    apply_base_plotly_layout(fig, height=320, margin_t=40)
-    fig.update_yaxes(title_text="Median Belanja (2 Thn)", rangemode="tozero")
+    apply_base_plotly_layout(fig, height=350, margin_t=36)
+    style_label_bars(fig)
+    fig.update_layout(barmode="group", bargap=0.28, showlegend=True)
+    fig.update_yaxes(categoryorder="array", categoryarray=EDU_ORDER)
+    fig.update_xaxes(range=[0, float(grp["median_spend"].max()) * 1.16 or 1.0])
     return fig
 
 
-def chart_channel_by_segment(df_f: pd.DataFrame) -> go.Figure:
-    rows = []
-    for seg in SEGMENT_ORDER:
-        sub = df_f[df_f["Segment"] == seg]
-        if len(sub) == 0:
-            continue
-        rows.append(
-            {
-                "segmen": SEGMENT_SHORT[seg],
-                "Toko Fisik": int(sub["NumStorePurchases"].sum()),
-                "Situs Web": int(sub["NumWebPurchases"].sum()),
-                "Katalog": int(sub["NumCatalogPurchases"].sum()),
-            }
+def channel_summary(df_f: pd.DataFrame) -> str:
+    totals = {label: float(df_f[col].sum()) for label, col in CHANNELS}
+    grand = sum(totals.values())
+    if grand <= 0:
+        return "Belum ada transaksi pada filter ini."
+    lead = max(totals, key=totals.get)
+    return f"{lead} memegang volume terbesar, {fmt_pct(totals[lead] / grand * 100.0, 1)} dari {fmt_int(grand)} transaksi."
+
+
+def render_channel_matrix(df_f: pd.DataFrame) -> None:
+    """Matriks segmen x kanal. Semua batang memakai satu skala, jadi bisa dibandingkan ke segala arah."""
+    segs = [seg for seg in SEGMENT_ORDER if (df_f["Segment"] == seg).any()]
+    counts = df_f.groupby("Segment")[[col for _, col in CHANNELS]].sum().loc[segs]
+    peak = float(counts.to_numpy().max()) or 1.0
+    grand = float(counts.to_numpy().sum()) or 1.0
+    head = "".join(
+        f'<th scope="col">{label}<span>{fmt_pct(float(counts[col].sum()) / grand * 100.0, 1)} volume</span></th>' for label, col in CHANNELS
+    )
+    body = "".join(
+        f'<tr><th scope="row">{SEGMENT_SHORT[seg]}</th>'
+        + "".join(
+            f'<td><strong>{fmt_int(counts.at[seg, col])}</strong><i style="width:{float(counts.at[seg, col]) / peak * 100.0:.2f}%"></i></td>'
+            for _, col in CHANNELS
         )
-    cdf = pd.DataFrame(rows)
-    fig = go.Figure()
-    if len(cdf) > 0:
-        for kanal, color in [("Toko Fisik", "#183D8F"), ("Situs Web", "#1FB6CE"), ("Katalog", "#6D28D9")]:
-            fig.add_trace(
-                go.Bar(
-                    x=cdf["segmen"],
-                    y=cdf[kanal],
-                    name=kanal,
-                    marker_color=color,
-                    hovertemplate="<b>%{x}</b><br>" + kanal + ": %{y:,.0f} transaksi<extra></extra>",
-                )
-            )
-    fig.update_layout(barmode="stack", hovermode="x unified")
-    apply_base_plotly_layout(fig, height=320, margin_t=40)
-    fig.update_yaxes(title_text="Total Transaksi", rangemode="tozero")
-    return fig
+        + "</tr>"
+        for seg in segs
+    )
+    st.html(f'<table class="matrix"><thead><tr><td></td>{head}</tr></thead><tbody>{body}</tbody></table>')
 
 
 def chart_income_vs_spending(df_f: pd.DataFrame) -> go.Figure:
@@ -957,7 +754,7 @@ def chart_income_vs_spending(df_f: pd.DataFrame) -> go.Figure:
                 y=s["Total_Spending"],
                 name=SEGMENT_SHORT[seg],
                 mode="markers",
-                marker=dict(size=6.5, opacity=0.72, color=SEGMENT_COLORS[seg]),
+                marker=dict(size=8, opacity=0.62, color=SEGMENT_COLORS[seg], line=dict(color=SURFACE, width=0.8)),
                 customdata=np.stack(
                     [
                         s["Customer_Key"],
@@ -965,68 +762,60 @@ def chart_income_vs_spending(df_f: pd.DataFrame) -> go.Figure:
                         s["Age"],
                         s["Total_Children"],
                         s["Dominant_Product"],
-                        s["Response"],
+                        np.where(s["Response"] == 1, "Ya", "Tidak"),
                     ],
                     axis=-1,
                 ),
                 hovertemplate=(
-                    "<b>Key %{customdata[0]}</b> (" + SEGMENT_SHORT[seg] + ")<br>"
-                    "Pendapatan: %{x:,.0f} | Belanja: %{y:,.0f}<br>"
-                    "Pendidikan: %{customdata[1]} | Usia: %{customdata[2]} | Anak: %{customdata[3]}<br>"
-                    "Produk utama: %{customdata[4]} | Response: %{customdata[5]}<extra></extra>"
+                    "<b>" + SEGMENT_SHORT[seg] + "</b>, pelanggan %{customdata[0]}<br>"
+                    "Pendapatan: %{x:,.0f}<br>Belanja: %{y:,.0f}<br>"
+                    "Pendidikan: %{customdata[1]}, usia %{customdata[2]}, anak %{customdata[3]}<br>"
+                    "Produk utama: %{customdata[4]}<br>Merespons kampanye terakhir: %{customdata[5]}<extra></extra>"
                 ),
             )
         )
-    apply_base_plotly_layout(fig, height=360, margin_t=42)
-    fig.update_layout(hovermode="closest")
-    fig.update_xaxes(title_text="Pendapatan Tahunan Asli (tanpa imputasi)")
-    fig.update_yaxes(title_text="Total Belanja (2 Tahun)", rangemode="tozero")
+    apply_base_plotly_layout(fig, height=430, margin_t=40)
+    fig.update_xaxes(title_text="Pendapatan tahunan asli", tickformat=",.0f", nticks=9)
+    fig.update_yaxes(title_text="Total belanja (2 tahun)", tickformat=",.0f", rangemode="tozero")
     return fig
 
 
 def chart_simpson_scatter(df_f: pd.DataFrame, color_mode: str) -> go.Figure:
     fig = go.Figure()
-    if color_mode == "Warna menurut Segmen":
-        groups = [(seg, SEGMENT_SHORT[seg], SEGMENT_COLORS[seg], df_f[df_f["Segment"] == seg]) for seg in SEGMENT_ORDER]
+    if color_mode == "Segmen":
+        groups = [(SEGMENT_SHORT[seg], SEGMENT_COLORS[seg], df_f[df_f["Segment"] == seg]) for seg in SEGMENT_ORDER]
     else:
-        groups = [
-            ("Tidak Punya Anak", "Tidak Punya Anak", "#183D8F", df_f[df_f["Has_Children"] == "Tidak Punya Anak"]),
-            ("Punya Anak", "Punya Anak", "#E86A33", df_f[df_f["Has_Children"] == "Punya Anak"]),
-        ]
+        groups = [(status, color, df_f[df_f["Has_Children"] == status]) for status, color in CHILD_COLORS.items()]
 
     rng = np.random.default_rng(42)
-    for _, label, color, sub in groups:
+    for label, color, sub in groups:
         if len(sub) == 0:
             continue
-        jitter_x = sub["NumWebVisitsMonth"].to_numpy(dtype=float) + rng.uniform(-0.18, 0.18, size=len(sub))
+        jitter_x = sub["NumWebVisitsMonth"].to_numpy(dtype=float) + rng.uniform(-0.28, 0.28, size=len(sub))
         fig.add_trace(
             go.Scatter(
                 x=jitter_x,
                 y=sub["Total_Spending"],
                 name=label,
                 mode="markers",
-                marker=dict(size=6, opacity=0.68, color=color),
-                customdata=np.stack(
-                    [sub["NumWebVisitsMonth"], sub["Income_Asli"].fillna(-1), sub["Total_Children"], sub["Segment"]],
-                    axis=-1,
-                ),
+                marker=dict(size=8, opacity=0.62, color=color, line=dict(color=SURFACE, width=0.8)),
+                customdata=np.stack([sub["NumWebVisitsMonth"], sub["Total_Children"], sub["Segment"].map(SEGMENT_SHORT)], axis=-1),
                 hovertemplate=(
-                    "<b>%{customdata[3]}</b><br>"
-                    "Kunjungan Web/Bln: %{customdata[0]}<br>"
-                    "Total Belanja: %{y:,.0f}<br>"
-                    "Anak: %{customdata[2]}<extra></extra>"
+                    "<b>%{customdata[2]}</b><br>"
+                    "Kunjungan web per bulan: %{customdata[0]}<br>"
+                    "Total belanja: %{y:,.0f}<br>"
+                    "Anak: %{customdata[1]}<extra></extra>"
                 ),
             )
         )
 
-    apply_base_plotly_layout(fig, height=350, margin_t=40)
-    fig.update_layout(hovermode="closest")
-    fig.update_xaxes(title_text="Kunjungan Situs Web per Bulan (NumWebVisitsMonth, dengan jitter tipis)")
-    fig.update_yaxes(title_text="Total Belanja (2 Tahun)", rangemode="tozero")
+    apply_base_plotly_layout(fig, height=430, margin_t=40)
+    fig.update_xaxes(title_text="Kunjungan situs web per bulan")
+    fig.update_yaxes(title_text="Total belanja (2 tahun)", tickformat=",.0f", rangemode="tozero")
     return fig
 
 
-def build_segment_summary_table(df_f: pd.DataFrame) -> pd.DataFrame:
+def render_segment_table(df_f: pd.DataFrame) -> None:
     total_cust = len(df_f)
     total_spend = float(df_f["Total_Spending"].sum())
     rows = []
@@ -1037,23 +826,141 @@ def build_segment_summary_table(df_f: pd.DataFrame) -> pd.DataFrame:
         n = len(sub)
         sp = float(sub["Total_Spending"].sum())
         inc_asli = sub["Income_Asli"].dropna()
-        med_inc = float(inc_asli.median()) if len(inc_asli) > 0 else np.nan
         resp_pct = float(sub["Response"].mean() * 100.0)
+        status = '<span class="good">Surplus</span>' if resp_pct >= BREAKEVEN_RATE else '<span class="bad">Defisit</span>'
         rows.append(
-            {
-                "Segmen": seg,
-                "Pelanggan": n,
-                "Pelanggan (%)": round(n / total_cust * 100.0, 2) if total_cust else 0.0,
-                "Median Pendapatan": round(med_inc, 0) if not np.isnan(med_inc) else None,
-                "Total Belanja": round(sp, 0),
-                "Belanja (%)": round(sp / total_spend * 100.0, 2) if total_spend else 0.0,
-                "Median Belanja": round(float(sub["Total_Spending"].median()), 0),
-                "Web Visits/Bln": round(float(sub["NumWebVisitsMonth"].mean()), 2),
-                "Respons (%)": round(resp_pct, 2),
-                "Status Impas": "Surplus" if resp_pct >= BREAKEVEN_RATE else "Defisit",
-            }
+            [
+                seg,
+                fmt_int(n),
+                fmt_pct(n / total_cust * 100.0 if total_cust else 0.0, 1),
+                fmt_int(inc_asli.median() if len(inc_asli) else None),
+                fmt_int(sp),
+                fmt_pct(sp / total_spend * 100.0 if total_spend else 0.0, 1),
+                fmt_int(sub["Total_Spending"].median()),
+                fmt_dec(float(sub["NumWebVisitsMonth"].mean()), 2),
+                fmt_pct(resp_pct, 2),
+                status,
+            ]
         )
-    return pd.DataFrame(rows)
+    html_table(
+        [
+            ("Segmen", "key"),
+            ("Pelanggan", "num"),
+            ("Pangsa pelanggan", "num"),
+            ("Median pendapatan", "num"),
+            ("Total belanja", "num"),
+            ("Pangsa belanja", "num"),
+            ("Median belanja", "num"),
+            ("Kunjungan web per bulan", "num"),
+            ("Respons", "num"),
+            ("Terhadap impas", "num"),
+        ],
+        rows,
+        "Tabel profil segmen",
+    )
+
+
+def render_findings(df_all: pd.DataFrame, metrics: dict[str, Any]) -> None:
+    conf = metrics.get("confounders", {})
+    wv_sp = conf.get("webvisits_vs_spending", {})
+    wv_wp = conf.get("webvisits_vs_webpurchases", {})
+    c15_sp = conf.get("cmp15_vs_spending", {})
+    ch_ols = conf.get("channel_ols", {})
+    kpis_m = metrics.get("kpis", {})
+    vip = df_all[df_all["Segment"] == "VIP Tanpa Anak"]
+    vip_rate = float(vip["Response"].mean() * 100.0)
+    shrink = (1.0 - c15_sp["ctrl_coef"] / c15_sp["raw_coef"]) * 100.0
+
+    def finding(title: str, figs: list[tuple[str, str]], body: str, note: str) -> str:
+        fig_html = "".join(
+            f'<div><strong class="{"is-key" if i == len(figs) - 1 else ""}">{value}</strong><span>{label}</span></div>'
+            for i, (value, label) in enumerate(figs)
+        )
+        return f'<article class="finding"><h3>{title}</h3><div class="finding-fig">{fig_html}</div><p>{body}</p><p class="note">{note}</p></article>'
+
+    items = [
+        finding(
+            "Kunjungan web tidak menurunkan belanja",
+            [(fmt_signed_dec(wv_sp.get("raw_r"), 3), "korelasi mentah"), (fmt_signed_dec(wv_sp.get("partial_r"), 3), "setelah dikontrol")],
+            f"Secara agregat, kunjungan situs web per bulan berkorelasi negatif dengan total belanja. Setelah pendapatan asli dan jumlah anak "
+            f"dikontrol pada {fmt_int(wv_sp.get('n'))} pelanggan, arahnya berbalik positif (p = {fmt_p(wv_sp.get('partial_p'))}). "
+            f"Korelasi parsial dengan transaksi web juga positif, {fmt_signed_dec(wv_wp.get('partial_r'), 3)}.",
+            "Ini Paradoks Simpson dengan confounder pendapatan dan jumlah anak. Rumah tangga berpendapatan lebih rendah sering membuka web untuk mencari promo, namun daya belinya memang lebih kecil.",
+        ),
+        finding(
+            f"Dampak kampanye menyusut {fmt_pct(shrink, 1)} setelah confounder dikontrol",
+            [(fmt_signed_dec(c15_sp.get("raw_coef"), 1), "belanja per kampanye, mentah"), (fmt_signed_dec(c15_sp.get("ctrl_coef"), 1), "setelah dikontrol")],
+            f"Setiap penerimaan kampanye tambahan (kampanye 1 sampai 5) berkaitan dengan belanja yang lebih tinggi (r = {fmt_signed_dec(c15_sp.get('raw_r'), 3)}). "
+            f"Setelah pendapatan asli, jumlah anak, dan lama keanggotaan dikontrol, kaitannya jauh lebih kecil (r parsial = {fmt_signed_dec(c15_sp.get('partial_r'), 3)}).",
+            f"Tanpa eksperimen acak (A/B test), koefisien {fmt_signed_dec(c15_sp.get('ctrl_coef'), 1)} belum membuktikan sebab akibat karena pelanggan setia lebih mudah menerima penawaran lanjutan.",
+        ),
+        finding(
+            "Pengiriman massal rugi, target VIP melewati impas",
+            [(fmt_pct(kpis_m.get("response_rate_pct"), 2), "respons kirim massal"), (fmt_pct(vip_rate, 2), "respons VIP Tanpa Anak")],
+            f"Dengan biaya kontak 3 dan hasil 11 per respons, ambang impas adalah {fmt_pct(kpis_m.get('breakeven_rate_pct'), 2)}. "
+            f"Kampanye terakhir ke seluruh pelanggan menghasilkan selisih {fmt_signed_int(kpis_m.get('mass_net_unit'))} unit. "
+            f"Segmen VIP Tanpa Anak (n = {fmt_int(len(vip))}) mencatat surplus {fmt_signed_int(kpis_m.get('vip_net_unit'))} unit.",
+            "Pada model logistik terstandarisasi, kaitan terkuat dengan respons adalah riwayat menerima kampanye (OR = 2,59), lama keanggotaan (OR = 2,01), dan recency rendah (OR = 0,44).",
+        ),
+        finding(
+            "Katalog unggul di nilai per transaksi, toko di volume",
+            [(fmt_signed_dec(ch_ols.get("coef_web"), 2), "Web"), (fmt_signed_dec(ch_ols.get("coef_store"), 2), "Toko"), (fmt_signed_dec(ch_ols.get("coef_catalog"), 2), "Katalog")],
+            f"Toko fisik menyumbang 46,22% volume (12.906 dari 27.925 transaksi), sedangkan katalog 21,22%. Pada regresi OLS yang mengontrol pendapatan asli "
+            f"dan jumlah anak (R\u00b2 = {fmt_dec(ch_ols.get('r2'), 3)}), setiap transaksi katalog berkaitan dengan tambahan belanja lebih dari 2 kali toko maupun web.",
+            "Pembelanja produk bernilai tinggi (Wines dan Meat) cenderung memilih katalog, sehingga koefisien kanal juga mencerminkan preferensi segmen.",
+        ),
+    ]
+    st.html(f'<div class="findings">{"".join(items)}</div>')
+
+
+def render_correlation_table(metrics: dict[str, Any]) -> None:
+    conf = metrics.get("confounders", {})
+    ctrl = "Pendapatan asli, jumlah anak"
+    specs = [
+        ("Kunjungan web per bulan dan total belanja", "webvisits_vs_spending", ctrl, "Berbalik arah (Paradoks Simpson). Kunjungan web tidak menurunkan belanja."),
+        ("Kunjungan web per bulan dan transaksi web", "webvisits_vs_webpurchases", ctrl, "Pada pendapatan dan jumlah anak setara, kunjungan web lebih tinggi berkaitan dengan transaksi web lebih banyak."),
+        ("Pembelian diskon dan total belanja", "deals_vs_spending", ctrl, "Diskon menarik rumah tangga berpenghasilan menengah ke bawah, bukan menurunkan belanja di kelas yang sama."),
+        ("Kampanye diterima (1 sampai 5) dan total belanja", "cmp15_vs_spending", ctrl + ", lama keanggotaan", "Sekitar 65% kemiringan mentah (+405,5 ke +143,4) berasal dari perbedaan pendapatan dan lama keanggotaan."),
+    ]
+    rows = []
+    for name, key, control, meaning in specs:
+        m = conf.get(key, {})
+        rows.append([name, fmt_signed_dec(m.get("raw_r"), 4), fmt_signed_dec(m.get("partial_r"), 4), fmt_p(m.get("partial_p")), control, meaning])
+    html_table(
+        [("Pasangan variabel", "key"), ("r mentah", "num"), ("r parsial", "num"), ("p parsial", "num"), ("Dikontrol", ""), ("Arti bagi bisnis", "wide")],
+        rows,
+        "Tabel korelasi mentah dan parsial",
+    )
+
+
+def render_data_audit(cleaning_log: pd.DataFrame) -> None:
+    st.html(
+        """
+        <ol class="lineage">
+          <li><strong>2.242 baris</strong><span>Data mentah, marketing_campaign_peserta.csv</span></li>
+          <li><strong>2.240 unik</strong><span>2 duplikat identik dihapus, konflik ID 3972 dipisahkan (marketing_campaign_clean.csv)</span></li>
+          <li><strong>2.228 pelanggan</strong><span>12 baris dengan error domain kritis dikeluarkan, lalu dibagi ke 4 segmen K-Means (data_analitik_pelanggan.csv)</span></li>
+        </ol>
+        """
+    )
+    columns = [
+        ("no", "No.", "num"),
+        ("variabel", "Variabel", "key"),
+        ("kelompok_4p", "Kelompok", ""),
+        ("temuan_masalah", "Temuan", "wide"),
+        ("jumlah_baris_terdampak", "Baris", "num"),
+        ("keputusan_tindakan", "Tindakan", "wide"),
+        ("alasan", "Alasan", "wide"),
+        ("hasil_verifikasi", "Hasil verifikasi", "wide"),
+    ]
+    rows = [
+        [
+            fmt_int(row[col]) if cls == "num" else escape(str(row[col])).replace("_", "_<wbr>")
+            for col, _, cls in columns
+        ]
+        for _, row in cleaning_log.iterrows()
+    ]
+    html_table([(label, cls) for _, label, cls in columns], rows, "Tabel log pembersihan data")
 
 
 def main() -> None:
@@ -1096,61 +1003,21 @@ def main() -> None:
 
     render_top_header(n_filtered=len(df_f), n_total=len(df), csv_bytes=csv_bytes)
 
-    # 4-Box Horizontal Filter Bar + Advanced Popover
-    c_date, c_seg, c_edu, c_child, c_adv = st.columns([2.5, 2.5, 2.0, 2.0, 1.3], gap="small")
-    with c_date:
-        st.date_input(
-            "Periode Pendaftaran",
-            min_value=MIN_DATE,
-            max_value=MAX_DATE,
-            format="YYYY-MM-DD",
-            key="f_date",
-        )
-    with c_seg:
-        st.selectbox(
-            "Segmen Pelanggan",
-            ["Semua Segmen"] + SEGMENT_ORDER,
-            key="f_segment",
-        )
-    with c_edu:
-        st.selectbox(
-            "Tingkat Pendidikan",
-            ["Semua Pendidikan"] + EDU_ORDER,
-            key="f_edu",
-        )
-    with c_child:
-        st.selectbox(
-            "Status Anak",
-            ["Semua Status Anak", "Tidak Punya Anak", "Punya Anak"],
-            key="f_child",
-        )
-    with c_adv:
-        with st.popover("Usia & Status", width="stretch"):
-            st.selectbox("Kelompok Usia (2014)", ["Semua Usia"] + AGE_ORDER, key="f_age")
-            st.selectbox("Status Pernikahan", ["Semua Status"] + MARITAL_ORDER, key="f_marital")
+    render_filter_bar()
 
-    # Empty State handling (R-27)
     if len(df_f) == 0:
-        with st.container(border=True):
-            st.markdown("#### Tidak ada pelanggan yang sesuai kombinasi filter saat ini")
-            st.write(
-                f"Filter aktif: Periode `{start_d}` s.d. `{end_d}`, "
-                f"Segmen `{st.session_state['f_segment']}`, Pendidikan `{st.session_state['f_edu']}`, "
-                f"Status Anak `{st.session_state['f_child']}`, Usia `{st.session_state['f_age']}`, "
-                f"Status Pernikahan `{st.session_state['f_marital']}`."
+        with card("kosong"):
+            card_heading(
+                "Tidak ada pelanggan yang cocok dengan filter ini",
+                f"Pendaftaran {fmt_date(start_d)} sampai {fmt_date(end_d)}, {st.session_state['f_segment']}, "
+                f"{st.session_state['f_edu']}, {st.session_state['f_child']}, {st.session_state['f_age']}, {st.session_state['f_marital']}. "
+                "Longgarkan salah satu filter, atau reset semuanya.",
             )
-            st.button(
-                "Reset Semua Filter",
-                type="primary",
-                on_click=reset_all_filters,
-                key="empty_reset_btn",
-            )
+            st.button("Reset semua filter", type="primary", on_click=reset_all_filters, key="empty_reset_btn")
         st.stop()
 
-    # 6 Color-Coded KPI Strip
     render_kpi_strip(df_f=df_f, df_all=df)
 
-    # 3 Navigation Tabs
     tab_exec, tab_4p, tab_conf = st.tabs(
         [
             "Ringkasan Eksekutif 4P",
@@ -1160,266 +1027,87 @@ def main() -> None:
     )
 
     with tab_exec:
-        col_funnel, col_trend = st.columns([1.05, 1.95], gap="medium")
-        with col_funnel:
-            with st.container(border=True):
-                st.markdown('<p class="card-header">Funnel Konversi Kampanye</p>', unsafe_allow_html=True)
-                st.markdown(
-                    '<p class="card-sub">Alur dari basis pelanggan ke penerimaan kampanye apa pun hingga kampanye terakhir</p>',
-                    unsafe_allow_html=True,
-                )
-                n_any = int((df_f["Total_Accepted_All"] > 0).sum())
-                n_resp = int(df_f["Response"].sum())
-                render_funnel_svg(n_cust=len(df_f), n_any_cmp=n_any, n_resp=n_resp)
+        col_funnel, col_trend = st.columns([1, 1.9], gap="small")
+        with col_funnel, card("funnel", stretch=True):
+            card_heading("Funnel konversi kampanye", "Dari basis pelanggan sampai respons kampanye terakhir.")
+            render_funnel(
+                n_cust=len(df_f),
+                n_any_cmp=int((df_f["Total_Accepted_All"] > 0).sum()),
+                n_resp=int(df_f["Response"].sum()),
+            )
+        with col_trend, card("kohort", stretch=True):
+            fig, summary = chart_cohort_trend(df_f)
+            card_heading("Belanja dan respons menurut bulan pendaftaran", summary)
+            show_chart(fig, "chart_kohort")
 
-        with col_trend:
-            with st.container(border=True):
-                st.markdown(
-                    '<p class="card-header">Tren Kohort Pendaftaran: Total Belanja & Respons Kampanye</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="card-sub">Agregasi bulanan menurut tanggal daftar (Dt_Customer); pelanggan lama cenderung lebih responsif</p>',
-                    unsafe_allow_html=True,
-                )
-                st.plotly_chart(chart_cohort_trend(df_f), width="stretch", theme=None, config={"displayModeBar": False})
-
-        col_b1, col_b2, col_b3 = st.columns(3, gap="medium")
-        with col_b1:
-            with st.container(border=True):
-                fig_prod, top2_share = chart_product_pareto(df_f)
-                st.markdown('<p class="card-header">Product: Belanja & Pareto per Kategori</p>', unsafe_allow_html=True)
-                st.markdown(
-                    f'<p class="card-sub">Wines + Meat menyumbang <strong>{fmt_pct(top2_share, 1)}</strong> dari total belanja pilihan</p>',
-                    unsafe_allow_html=True,
-                )
-                st.plotly_chart(fig_prod, width="stretch", theme=None, config={"displayModeBar": False})
-
-        with col_b2:
-            with st.container(border=True):
-                st.markdown('<p class="card-header">Promotion: Penerima & Respons 6 Kampanye</p>', unsafe_allow_html=True)
-                st.markdown(
-                    '<p class="card-sub">Perbandingan rasio respons tiap kampanye terhadap ambang impas 27,27%</p>',
-                    unsafe_allow_html=True,
-                )
-                st.plotly_chart(chart_campaign_combo(df_f), width="stretch", theme=None, config={"displayModeBar": False})
-
-        with col_b3:
-            with st.container(border=True):
-                st.markdown('<p class="card-header">Segmen K-Means: Belanja & Respons (%)</p>', unsafe_allow_html=True)
-                st.markdown(
-                    '<p class="card-sub">Kontribusi belanja kumulatif vs tingkat respons kampanye terakhir per segmen</p>',
-                    unsafe_allow_html=True,
-                )
-                st.plotly_chart(chart_segment_combo(df_f), width="stretch", theme=None, config={"displayModeBar": False})
+        with st.container(key="row3"):
+            col_b1, col_b2, col_b3 = st.columns(3, gap="small")
+            with col_b1, card("product", stretch=True):
+                fig, summary = chart_product_pareto(df_f)
+                card_heading("Product: belanja per kategori", summary)
+                show_chart(fig, "chart_product")
+            with col_b2, card("promotion", stretch=True):
+                fig, summary = chart_campaign_rates(df_f)
+                card_heading("Promotion: respons 6 kampanye", summary)
+                show_chart(fig, "chart_promotion")
+            with col_b3, card("segmen", stretch=True):
+                fig, summary = chart_segment_share(df_f)
+                card_heading("Segmen: belanja dan respons", summary)
+                show_chart(fig, "chart_segmen")
 
     with tab_4p:
-        r1_left, r1_right = st.columns(2, gap="medium")
-        with r1_left:
-            with st.container(border=True):
-                st.markdown(
-                    '<p class="card-header">PB1 (People): Median Belanja menurut Status Anak & Pendidikan</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="card-sub">Median dipakai karena distribusi belanja menceng ke kanan (skewness = 0,86)</p>',
-                    unsafe_allow_html=True,
-                )
-                st.plotly_chart(chart_people_children_edu(df_f), width="stretch", theme=None, config={"displayModeBar": False})
+        r1_left, r1_right = st.columns(2, gap="small")
+        with r1_left, card("people", stretch=True):
+            card_heading(
+                "People (PB1): median belanja menurut pendidikan dan status anak",
+                "Median dipakai karena distribusi belanja menceng ke kanan (skewness 0,86 pada seluruh basis).",
+            )
+            show_chart(chart_people_children_edu(df_f), "chart_people")
+        with r1_right, card("place", stretch=True):
+            coef = metrics.get("confounders", {}).get("channel_ols", {}).get("coef_catalog")
+            card_heading(
+                "Place (PB4): jumlah transaksi per kanal dan segmen",
+                f"{channel_summary(df_f)} Pada regresi OLS seluruh basis, katalog bernilai {fmt_signed_dec(coef, 2)} belanja per transaksi.",
+            )
+            render_channel_matrix(df_f)
 
-        with r1_right:
-            with st.container(border=True):
-                st.markdown(
-                    '<p class="card-header">PB4 (Place): Volume Transaksi per Kanal menurut Segmen</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="card-sub">Toko unggul volume (46,2%), namun regresi OLS menunjukkan Katalog bernilai +69,31 per transaksi</p>',
-                    unsafe_allow_html=True,
-                )
-                st.plotly_chart(chart_channel_by_segment(df_f), width="stretch", theme=None, config={"displayModeBar": False})
+        with card("pendapatan"):
+            card_heading(
+                "Pendapatan dan total belanja menurut segmen (PB1 dan PB2)",
+                "Setiap titik adalah satu pelanggan. Hanya pendapatan asli yang ditampilkan, tanpa nilai imputasi.",
+            )
+            show_chart(chart_income_vs_spending(df_f), "chart_pendapatan")
 
-        with st.container(border=True):
-            st.markdown(
-                '<p class="card-header">PB1 x PB2: Pendapatan Tahunan (Asli) vs Total Belanja menurut Segmen</p>',
-                unsafe_allow_html=True,
-            )
-            st.markdown(
-                '<p class="card-sub">Hanya menampilkan baris dengan Income_Asli non-imputasi untuk menghindari bias imputasi</p>',
-                unsafe_allow_html=True,
-            )
-            st.plotly_chart(chart_income_vs_spending(df_f), width="stretch", theme=None, config={"displayModeBar": False})
-
-        with st.container(border=True):
-            st.markdown(
-                '<p class="card-header">Tabel Profil Segmen K-Means (Dinamis sesuai Filter)</p>',
-                unsafe_allow_html=True,
-            )
-            seg_tbl = build_segment_summary_table(df_f)
-            st.dataframe(
-                seg_tbl,
-                width="stretch",
-                hide_index=True,
-                column_config={
-                    "Pelanggan": st.column_config.NumberColumn(format="%d"),
-                    "Pelanggan (%)": st.column_config.NumberColumn(format="%.2f%%"),
-                    "Median Pendapatan": st.column_config.NumberColumn(format="%,.0f"),
-                    "Total Belanja": st.column_config.NumberColumn(format="%,.0f"),
-                    "Belanja (%)": st.column_config.NumberColumn(format="%.2f%%"),
-                    "Median Belanja": st.column_config.NumberColumn(format="%,.0f"),
-                    "Web Visits/Bln": st.column_config.NumberColumn(format="%.2f"),
-                    "Respons (%)": st.column_config.NumberColumn(format="%.2f%%"),
-                },
-            )
+        with card("profil"):
+            card_heading("Profil segmen K-Means", f"Mengikuti filter aktif. Ambang impas respons {fmt_pct(BREAKEVEN_RATE, 2)}.")
+            render_segment_table(df_f)
 
     with tab_conf:
-        with st.container(border=True):
-            c_title, c_toggle = st.columns([2.2, 1.3], vertical_alignment="center")
+        with card("simpson"):
+            c_title, c_toggle = st.columns([2.4, 1], vertical_alignment="top")
             with c_title:
-                st.markdown(
-                    '<p class="card-header">Visualisasi Paradoks Simpson: Kunjungan Web Bulanan vs Total Belanja</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="card-sub">Kunjungan web tinggi berkumpul pada segmen berpendapatan lebih rendah; di kelas yang sama arahnya berbalik positif</p>',
-                    unsafe_allow_html=True,
+                card_heading(
+                    "Paradoks Simpson: kunjungan web dan total belanja",
+                    "Kunjungan web tinggi berkumpul pada segmen berpendapatan lebih rendah. Di kelas yang sama, arahnya berbalik positif. Titik digeser sedikit agar tidak bertumpuk.",
                 )
             with c_toggle:
-                color_mode = st.radio(
-                    "Pewarnaan titik",
-                    ["Warna menurut Segmen", "Warna menurut Status Anak"],
-                    horizontal=True,
-                    label_visibility="collapsed",
-                    key="simpson_color_mode",
-                )
-            st.plotly_chart(chart_simpson_scatter(df_f, color_mode), width="stretch", theme=None, config={"displayModeBar": False})
+                color_mode = st.radio("Warnai titik menurut", ["Segmen", "Status anak"], horizontal=True, key="simpson_color_mode")
+            show_chart(chart_simpson_scatter(df_f, color_mode), "chart_simpson")
 
-        conf = metrics.get("confounders", {})
-        wv_sp = conf.get("webvisits_vs_spending", {})
-        wv_wp = conf.get("webvisits_vs_webpurchases", {})
-        dl_sp = conf.get("deals_vs_spending", {})
-        c15_sp = conf.get("cmp15_vs_spending", {})
-        ch_ols = conf.get("channel_ols", {})
-        kpis_m = metrics.get("kpis", {})
-
-        row_i1_a, row_i1_b = st.columns(2, gap="medium")
-        with row_i1_a:
-            with st.container(border=True):
-                st.markdown('<span class="insight-badge">INSIGHT 1 | PARADOKS SIMPSON (PLACE x PEOPLE)</span>', unsafe_allow_html=True)
-                st.markdown('<p class="insight-title">Kunjungan Web Tidak Menurunkan Belanja</p>', unsafe_allow_html=True)
-                st.markdown(
-                    f'<p class="insight-body">Secara agregat, kunjungan situs web per bulan berkorelasi negatif dengan total belanja '
-                    f'(r mentah = {fmt_dec(wv_sp.get("raw_r"), 3)}). Setelah pendapatan asli dan jumlah anak dikontrol pada n = {fmt_int(wv_sp.get("n"))} pelanggan, '
-                    f'arahnya berbalik positif (partial r = +{fmt_dec(wv_sp.get("partial_r"), 3)}, p = {wv_sp.get("partial_p"):.2e}) dan mendorong transaksi web '
-                    f'(partial r = +{fmt_dec(wv_wp.get("partial_r"), 3)}).</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="insight-note">Confounder utama: Income dan Total_Children. Rumah tangga berpendapatan lebih rendah sering membuka web untuk mencari promo, namun daya belinya memang lebih kecil.</p>',
-                    unsafe_allow_html=True,
-                )
-
-        with row_i1_b:
-            with st.container(border=True):
-                st.markdown('<span class="insight-badge">INSIGHT 2 | SELEKSI BALIK (PROMOTION x PEOPLE)</span>', unsafe_allow_html=True)
-                st.markdown('<p class="insight-title">Dampak Kampanye Menyusut 64,6% Setelah Kontrol Confounder</p>', unsafe_allow_html=True)
-                st.markdown(
-                    f'<p class="insight-body">Sebelum dikontrol, setiap penerimaan kampanye tambahan (Cmp 1-5) berkaitan dengan tambahan belanja '
-                    f'+{fmt_dec(c15_sp.get("raw_coef"), 1)} satuan (r = +{fmt_dec(c15_sp.get("raw_r"), 3)}). Setelah mengontrol Income asli, Total_Children, dan Tenure_Days, '
-                    f'koefisiennya turun menjadi +{fmt_dec(c15_sp.get("ctrl_coef"), 1)} (partial r = +{fmt_dec(c15_sp.get("partial_r"), 3)}).</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="insight-note">Batas kausalitas: tanpa eksperimen acak (A/B test), koefisien +143,4 belum membuktikan sebab akibat murni karena pelanggan setia lebih mudah menerima penawaran lanjutan.</p>',
-                    unsafe_allow_html=True,
-                )
-
-        row_i2_a, row_i2_b = st.columns(2, gap="medium")
-        with row_i2_a:
-            with st.container(border=True):
-                st.markdown('<span class="insight-badge">INSIGHT 3 | EKONOMI KAMPANYE (PROMOTION)</span>', unsafe_allow_html=True)
-                st.markdown('<p class="insight-title">Pengiriman Massal Rugi; Target VIP Impas ke Atas</p>', unsafe_allow_html=True)
-                st.markdown(
-                    f'<p class="insight-body">Dengan parameter Z_CostContact = 3 dan Z_Revenue = 11, ambang impas adalah {fmt_pct(kpis_m.get("breakeven_rate_pct"), 2)}. '
-                    f'Kampanye terakhir secara massal hanya mencapai {fmt_pct(kpis_m.get("response_rate_pct"), 2)} ({fmt_int(kpis_m.get("response_count"))}/2.228), '
-                    f'menghasilkan selisih bersih {fmt_signed_int(kpis_m.get("mass_net_unit"))} unit. Sebaliknya, segmen VIP Tanpa Anak (n = 522) mencapai 31,80% '
-                    f'dan mencatat surplus {fmt_signed_int(kpis_m.get("vip_net_unit"))} unit.</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="insight-note">Model logistik terstandarisasi menunjukkan penggerak respons terkuat: riwayat menerima kampanye (OR = 2,59), Tenure_Days (OR = 2,01), dan Recency rendah (OR = 0,44).</p>',
-                    unsafe_allow_html=True,
-                )
-
-        with row_i2_b:
-            with st.container(border=True):
-                st.markdown('<span class="insight-badge">INSIGHT 4 | NILAI TAMBAH KANAL (PLACE x PRODUCT)</span>', unsafe_allow_html=True)
-                st.markdown('<p class="insight-title">Katalog Unggul di Nilai per Transaksi, Toko di Volume</p>', unsafe_allow_html=True)
-                st.markdown(
-                    f'<p class="insight-body">Toko fisik menyumbang 46,22% volume transaksi (12.906 dari 27.925), sedangkan Katalog hanya 21,22%. '
-                    f'Namun pada regresi OLS yang mengontrol Income asli dan Total_Children (R2 = {fmt_dec(ch_ols.get("r2"), 3)}), setiap transaksi Katalog '
-                    f'berkaitan dengan +{fmt_dec(ch_ols.get("coef_catalog"), 2)} satuan belanja, lebih dari 2x Toko (+{fmt_dec(ch_ols.get("coef_store"), 2)}) '
-                    f'dan Web (+{fmt_dec(ch_ols.get("coef_web"), 2)}).</p>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<p class="insight-note">Catatan interpretasi: pembelanja produk bernilai tinggi (Wines dan Meat) cenderung memilih Katalog, sehingga koefisien kanal juga mencerminkan preferensi segmen.</p>',
-                    unsafe_allow_html=True,
-                )
-
-        with st.container(border=True):
-            st.markdown(
-                '<p class="card-header">Ringkasan Uji Korelasi Mentah vs Korelasi Parsial (Data Income Asli, n = 2.202)</p>',
-                unsafe_allow_html=True,
+        with card("temuan"):
+            card_heading(
+                "Empat temuan utama",
+                f"Dihitung dari seluruh basis {fmt_int(len(df))} pelanggan, jadi angkanya tidak berubah saat filter dipakai.",
             )
-            corr_rows = pd.DataFrame(
-                [
-                    {
-                        "Pasangan Variabel": "NumWebVisitsMonth vs Total_Spending",
-                        "Korelasi Mentah (r)": fmt_dec(wv_sp.get("raw_r"), 4),
-                        "Confounder Dikontrol": "Income_Asli, Total_Children",
-                        "Korelasi Parsial (r)": f"+{fmt_dec(wv_sp.get('partial_r'), 4)}",
-                        "p-value Parsial": f"{wv_sp.get('partial_p'):.2e}",
-                        "Interpretasi Bisnis": "Berbalik arah (Paradoks Simpson); kunjungan web tidak menurunkan belanja",
-                    },
-                    {
-                        "Pasangan Variabel": "NumWebVisitsMonth vs NumWebPurchases",
-                        "Korelasi Mentah (r)": fmt_dec(wv_wp.get("raw_r"), 4),
-                        "Confounder Dikontrol": "Income_Asli, Total_Children",
-                        "Korelasi Parsial (r)": f"+{fmt_dec(wv_wp.get('partial_r'), 4)}",
-                        "p-value Parsial": f"{wv_wp.get('partial_p'):.2e}",
-                        "Interpretasi Bisnis": "Pada pendapatan dan jumlah anak setara, kunjungan web mendorong transaksi web",
-                    },
-                    {
-                        "Pasangan Variabel": "NumDealsPurchases vs Total_Spending",
-                        "Korelasi Mentah (r)": fmt_dec(dl_sp.get("raw_r"), 4),
-                        "Confounder Dikontrol": "Income_Asli, Total_Children",
-                        "Korelasi Parsial (r)": f"+{fmt_dec(dl_sp.get('partial_r'), 4)}",
-                        "p-value Parsial": f"{dl_sp.get('partial_p'):.2e}",
-                        "Interpretasi Bisnis": "Diskon menarik rumah tangga berpenghasilan menengah ke bawah, bukan menurunkan belanja di kelas yang sama",
-                    },
-                    {
-                        "Pasangan Variabel": "Total_Accepted_Cmp (1-5) vs Total_Spending",
-                        "Korelasi Mentah (r)": f"+{fmt_dec(c15_sp.get('raw_r'), 4)}",
-                        "Confounder Dikontrol": "Income_Asli, Total_Children, Tenure_Days",
-                        "Korelasi Parsial (r)": f"+{fmt_dec(c15_sp.get('partial_r'), 4)}",
-                        "p-value Parsial": f"{c15_sp.get('partial_p'):.2e}",
-                        "Interpretasi Bisnis": "Sekitar 65% kemiringan mentah (+405,5 ke +143,4) berasal dari perbedaan pendapatan dan lama keanggotaan",
-                    },
-                ]
-            )
-            st.dataframe(corr_rows, width="stretch", hide_index=True)
+            render_findings(df, metrics)
 
-        with st.container(border=True):
-            st.markdown(
-                '<p class="card-header">Data Lineage & Log Validasi Kualitas Data (14 Aturan Pembersihan)</p>',
-                unsafe_allow_html=True,
-            )
-            st.markdown(
-                '<p class="card-sub">Alur: marketing_campaign_peserta.csv (2.242 baris) -> hapus 2 duplikat identik & pisahkan konflik ID 3972 (2.240 unik, marketing_campaign_clean.csv) -> eksklusi 12 error domain kritis -> data_analitik_pelanggan.csv (2.228 baris, 4 segmen K-Means).</p>',
-                unsafe_allow_html=True,
-            )
-            st.dataframe(cleaning_log, width="stretch", hide_index=True)
+        with card("korelasi"):
+            card_heading("Korelasi mentah dan parsial", "Dihitung dari 2.202 pelanggan dengan data pendapatan asli.")
+            render_correlation_table(metrics)
+
+        with card("audit"):
+            card_heading("Asal data dan log pembersihan", f"{len(cleaning_log)} catatan pembersihan dan validasi, dari data mentah sampai data analitik.")
+            render_data_audit(cleaning_log)
 
 
 if __name__ == "__main__":
