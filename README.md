@@ -2,6 +2,8 @@
 
 Dashboard Business Intelligence interaktif berbasis Streamlit untuk proyek sertifikasi Data Analyst (LSP TIK Global, Skema `TIKGLOBAL/LSP-0017/SKM/2024`, Modul 6).
 
+**Buka aplikasi:** https://cahyowisanggeni-dashboard-santapan-nusantara.streamlit.app/
+
 ## Fitur Utama
 
 1. **Ringkasan Eksekutif 4P**:
